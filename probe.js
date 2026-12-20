@@ -1,28 +1,49 @@
-// 探针：验证 lunar.js 与 iztro.min.js 在纯 JS 环境的可用性与 API 形态
-const fs = require('fs'), vm = require('vm');
-const sb = vm.createContext({ window: {}, console });
-vm.runInContext(fs.readFileSync('lib/lunar.js', 'utf8'), sb);
-console.log('lunar globals:', vm.runInContext('typeof Solar, typeof Lunar, typeof EightChar', sb));
-const out = vm.runInContext(`
-  const solar = Solar.fromYmdHms(1995, 8, 15, 14, 30, 0, 0);
-  const lunar = solar.getLunar();
-  const ec = lunar.getEightChar();
-  JSON.stringify({
-    gzYear: ec.getYear(), gzMonth: ec.getMonth(), gzDay: ec.getDay(), gzHour: ec.getTime(),
-    naYinYear: ec.getYearNaYin(), naYinDay: ec.getDayNaYin(), naYinHour: ec.getTimeNaYin(),
-    zodiac: lunar.getYearShengXiao(),
-    dayGan: ec.getDayGan(), dayZhi: ec.getDayZhi()
-  });
-`, sb);
-console.log('bazi 1995-08-15 14:30:', out);
-
-const sb2 = vm.createContext({ window: {}, self: {}, console });
-vm.runInContext(fs.readFileSync('lib/iztro.min.js', 'utf8'), sb2);
-console.log('iztro type:', vm.runInContext('typeof self.iztro', sb2));
-const ziwei = vm.runInContext(`
-  const { astro } = self.iztro;
-  const r = astro.bySolar('1995-8-15', 6, '女', true, 'zh-CN');
-  const spouse = r.palaces.find(p => p.name === '夫妻宫');
-  JSON.stringify({soul: r.soul, spousePalace: {name: spouse.name, majorStars: spouse.majorStars.map(s=>s.name), minorStars: spouse.minorStars.map(s=>s.name), brightness: spouse.majorStars.map(s=>s.brightness)}});
-`, sb2);
-console.log('ziwei:', ziwei);
+// 在与浏览器相同的全局作用域加载仓库内的两个 UMD 文件。
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const sandbox = vm.createContext({console});
+sandbox.window = sandbox.self = sandbox;
+for (const path of ['lib/lunar.js', 'lib/iztro.min.js']) {
+  vm.runInContext(fs.readFileSync(__dirname + '/' + path, 'utf8'), sandbox, {filename: path});
+}
+const lunar = sandbox.Solar.fromYmdHms(1995, 8, 15, 14, 0, 0).getLunar();
+const ec = lunar.getEightChar();
+const pillars = ['Year', 'Month', 'Day', 'Time'].map(part =>
+  ['', 'NaYin', 'ShiShenGan', 'HideGan', 'ShiShenZhi', 'DiShi', 'XunKong', 'WuXing']
+    .map(field => ec['get' + part + field]()));
+console.table(pillars);
+assert.equal(pillars.map(row => row[0]).join(' '), '乙亥 甲申 戊寅 己未');
+const yun = ec.getYun(0);
+const decade = yun.getDaYun(5)[3];
+const year = decade.getLiuNian()[2];
+const months = year.getLiuYue();
+console.log('起运、大运、小运、流年、流月', yun.getStartSolar().toYmd(), decade.getGanZhi(),
+  decade.getXiaoYun()[2].getGanZhi(), year.getYear(), year.getGanZhi(),
+  months.map(m => m.getMonthInChinese() + '月' + m.getGanZhi()));
+assert.equal(months.length, 12);
+assert.equal(year.getGanZhi(), '乙巳');
+console.log('流月.getLiuRi', typeof months[0].getLiuRi, '按日查干支', lunar.getDayInGanZhi());
+console.log('黄历', lunar.getDayYi(), lunar.getDayJi(), lunar.getDayChongDesc(), lunar.getDaySha(),
+  lunar.getZhiXing(), lunar.getDayTianShen(), lunar.getDayTianShenType(), lunar.getDayJiShen(),
+  lunar.getDayXiongSha(), lunar.getDayPositionXiDesc(), lunar.getDayPositionCaiDesc(),
+  lunar.getTimes().filter(t => t.getTianShenLuck() === '吉').map(t => t.getMinHm() + '-' + t.getMaxHm()));
+const chart = sandbox.iztro.astro.bySolar('1995-8-15', 7, '女', true, 'zh-CN');
+const names = chart.palaces.map(p => p.name);
+console.log('十二宫', names, '夫妻主星', chart.palace('夫妻').majorStars.map(s => s.name));
+assert.equal(new Set(names).size, 12);
+assert.equal(chart.palace('夫妻').majorStars[0].name, '天相');
+const natal = chart.palaces.flatMap(p => [...p.majorStars, ...p.minorStars])
+  .filter(s => s.mutagen).map(s => s.name + s.mutagen);
+const house = chart.palace('田宅'); // 经 palace() 关联命盘后才能查飞化
+console.log('生年四化', natal, '田宅飞入', house.mutagedPlaces().map(p => p.name));
+assert.equal(natal.length, 4);
+assert.ok(house.selfMutaged(['忌']));
+const transit = chart.horoscope('2025-08-15', 6);
+for (const key of ['decadal', 'yearly', 'monthly', 'daily']) {
+  const scope = transit[key];
+  assert.equal(scope.palaceNames.length, 12);
+  assert.equal(scope.mutagen.length, 4);
+  console.log(scope.name, scope.heavenlyStem + scope.earthlyBranch, names[scope.index], scope.mutagen);
+}
+console.log('MARK probe=PASS');
