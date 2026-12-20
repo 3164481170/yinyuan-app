@@ -165,6 +165,36 @@
         if (JSON.stringify(v) !== JSON.stringify(e[1])) { ok = false; lines.push('FAIL ' + e[0] + ' got ' + JSON.stringify(v)); }
       });
       if (typeof sc.total !== 'number' || sc.total < 5 || sc.total > 99) { ok = false; lines.push('FAIL total range'); }
+      function check(label, condition) {
+        if (!condition) throw new Error(label);
+        lines.push('MARK ' + label + '=PASS');
+      }
+      check('legacy', sc.total === 57 && sc.items.length >= 4 && zw.spouse.major[0] === '天相(得)' && Engine.singlePoints(pA).length === 4);
+      const person = {y: 1995, m: 8, d: 15, hour: 14, gender: '女'};
+      const full = Engine.fullChart(person);
+      const [year, month, day, time] = full.pillars;
+      check('pillars', year.god === '正官' && month.hidden[0] === '庚·食神' &&
+        day.phase === '长生' && day.void === '申酉' && time.stars.includes('华盖') &&
+        Object.values(full.elements).join(',') === '3,0,3,1,1');
+      const cycle = Engine.timeline(person, 2025);
+      check('cycles', cycle.start === '2003-07-25' && cycle.decades[1].gz === '丁亥' &&
+        cycle.years[3].minor === '庚寅' && cycle.years[3].gz === '乙巳' &&
+        cycle.months.length === 12 && cycle.months[0].gz === '戊寅' &&
+        cycle.years[1].flags.includes('交运年') && Engine.timeline(person, 1995).decades[0].gz === '起运前');
+      const chart = Engine.ziwei(person, '2025-08-15');
+      check('palaces', new Set(chart.palaces.map(p => p.name)).size === 12 &&
+        chart.natal.禄 === '天机' && chart.palaces.find(p => p.name === '田宅').flies[3].self &&
+        chart.scopes.every(s => s.names.length === 12 && Object.keys(s.changes).length === 4) &&
+        chart.scopes[1].gz === '乙巳' && chart.scopes[3].changes.忌 === '廉贞');
+      const al = Almanac.day('1995-08-15');
+      check('almanac', al.gz === '戊寅' && al.yi.includes('沐浴') && al.ji.includes('开市') &&
+        al.hours.length === 7 && al.path === '黑道' && al.joy === '东南' && al.fortune === '正北');
+      const dates = Almanac.search('2025-01-01', '领证', 7);
+      check('dates', dates.candidates.map(c => c.date).join() === '2025-01-03,2025-01-05,2025-01-06' &&
+        Almanac.search('2100-12-31', '订婚', 7).end === '2100-12-31');
+      let invalid = false;
+      try { Almanac.parse('2025-02-29'); } catch (_) { invalid = true; }
+      check('leap', invalid && Almanac.parse('2024-02-29').next(1).toYmd() === '2024-03-01');
       lines.push(ok ? 'MARK selftest=PASS' : 'MARK selftest=FAIL');
     } catch (e) {
       lines.push('MARK selftest=FAIL ' + e.message);

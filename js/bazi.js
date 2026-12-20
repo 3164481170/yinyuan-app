@@ -150,7 +150,92 @@ var Engine = (function () {
     return pts;
   }
 
+  // 以年支或日支所属三合局查其余地支。顺序与 SANHE_SETS 保持一致。
+  function stars(year, day, branch) {
+    const groups = [year, day].map(z => SANHE_SETS.findIndex(set => set.includes(z)));
+    const rules = { 桃花: '酉子卯午', 驿马: '寅巳申亥', 华盖: '辰未戌丑', 将星: '子卯午酉' };
+    return Object.keys(rules).filter(key => groups.some(i => rules[key][i] === branch));
+  }
+
+  function fullChart(person) {
+    const { y, m, d, hour, gender } = person;
+    const base = paipan(y, m, d, hour, gender);
+    const ec = Solar.fromYmdHms(y, m, d, hour < 0 ? 12 : hour, 0, 0).getLunar().getEightChar();
+    const elements = { 木: 0, 火: 0, 土: 0, 金: 0, 水: 0 };
+    const pillars = ['Year', 'Month', 'Day', 'Time'].map((part, i) => {
+      const read = field => ec['get' + part + field]();
+      const gz = read('');
+      const wx = read('WuXing');
+      for (const type of wx) elements[type]++;
+      const hiddenGods = read('ShiShenZhi');
+      return {
+        label: '年月日时'[i] + '柱', gz, wx, god: read('ShiShenGan'),
+        hidden: read('HideGan').map((stem, j) => stem + '·' + hiddenGods[j]),
+        phase: read('DiShi'), void: read('XunKong'),
+        stars: stars(base.yearZhi, base.dayZhi, gz[1])
+      };
+    });
+    const gods = pillars.flatMap(p => [p.god, ...p.hidden.map(s => s.split('·')[1])]);
+    const hits = pattern => gods.filter(s => pattern.test(s)).length;
+    const office = hits(/正官|七杀/), output = hits(/食神|伤官/), wealth = hits(/正财|偏财/);
+    const traits = {木:'生长与规划', 火:'热情与表达', 土:'稳定与承诺', 金:'原则与决断', 水:'观察与应变'};
+    const insights = {
+      性格: base.dayGan + '日主属' + base.dayWuxing + '，传统意象侧重' + traits[base.dayWuxing] + '。可对照自己面对变化时的习惯。',
+      事业: '官杀 ' + office + ' 处，食伤 ' + output + ' 处。' +
+        (office > output ? '可尝试承担协调职责，用清晰的分工推进计划。' :
+          office < output ? '可从表达与创作入手，用具体作品展示能力。' : '可兼顾自主探索与团队协作，定期回顾目标。'),
+      财运: '正偏财共 ' + wealth + ' 处。' + (wealth ? '可梳理收支来源，分开日常开销与长期储蓄。' : '财星未显不代表收入低，适合从记录实际现金流开始。')
+    };
+    return { base, pillars, elements, insights };
+  }
+
+  function timeline(person, selected) {
+    const { y, m, d, hour, gender } = person;
+    if (!Number.isInteger(selected) || selected < y || selected > 2100) throw new Error('流年请选择出生年至 2100 年');
+    const base = paipan(y, m, d, hour, gender);
+    const ec = Solar.fromYmdHms(y, m, d, hour < 0 ? 12 : hour, 0, 0).getLunar().getEightChar();
+    const yun = ec.getYun(gender === '男' ? 1 : 0);
+    const periods = yun.getDaYun(3 + Math.ceil((selected - y) / 10))
+      .filter(v => v.getEndYear() >= v.getStartYear());
+    const i = periods.findIndex(v => v.getStartYear() <= selected && selected <= v.getEndYear());
+    const nearby = periods.slice(Math.max(0, i - 1), i + 2);
+    const decades = nearby.map(v => ({
+      start: v.getStartYear(), end: v.getEndYear(), gz: v.getGanZhi() || '起运前',
+      selected: v === periods[i]
+    }));
+    function hint(gz) {
+      const z = gz[1];
+      const rel = zhiRelation(base.dayZhi, z);
+      const flags = [];
+      if (z === base.hongluan) flags.push('红鸾');
+      if (z === base.tianxi) flags.push('天喜');
+      if (z === TAOHUA[base.dayZhi] || z === TAOHUA[base.yearZhi]) flags.push('桃花');
+      if (rel.key !== 'none') flags.push('与日支' + rel.label);
+      return flags;
+    }
+    let months;
+    const years = [];
+    for (const period of nearby) {
+      const minor = period.getXiaoYun();
+      period.getLiuNian().forEach((item, index) => {
+        const year = item.getYear();
+        if (Math.abs(year - selected) > 3 || year > 2100) return;
+        const gz = item.getGanZhi();
+        const flags = hint(gz);
+        if (period.getIndex() && year === period.getStartYear()) flags.unshift('交运年');
+        years.push({ year, gz, minor: minor[index].getGanZhi(), flags });
+        if (year === selected) {
+          months = item.getLiuYue().map(v => ({
+            month: v.getMonthInChinese() + '月', gz: v.getGanZhi(), flags: hint(v.getGanZhi())
+          }));
+        }
+      });
+    }
+    return { base, selected, start: yun.getStartSolar().toYmd(), forward: yun.isForward(), decades, years, months };
+  }
+
   return {
+    fullChart, timeline,
     paipan: paipan, matchScore: matchScore, singlePoints: singlePoints,
     zhiRelation: zhiRelation, wuxingRelation: wuxingRelation,
     GAN_WUXING: GAN_WUXING, ZHI_WUXING: ZHI_WUXING
