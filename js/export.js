@@ -1,7 +1,7 @@
 // 只复制当前结果卡片。html2canvas 克隆文档时也跳过原应用，设置页不进入截图副本。
 var ReportImage = (function () {
   const titles = {match: '双人合婚', single: '单人姻缘', full: '八字全盘', luck: '大运流年',
-    ziwei: '紫微斗数', calendar: '黄历择吉'};
+    ziwei: '紫微斗数', calendar: '黄历择吉', divination: '梅花易数 · 问事起卦'};
 
   function snapshot(module, source = document.getElementById(module + '-result')) {
     const sheet = document.createElement('div');

@@ -29,6 +29,8 @@
     <button class="tab-btn" data-tab="luck">大运流年</button>
     <button class="tab-btn" data-tab="ziwei">紫微斗数</button>
     <button class="tab-btn" data-tab="calendar">黄历择吉</button>
+    <button class="tab-btn" data-tab="divination">问事起卦</button>
+    <button class="tab-btn" data-tab="archive">本地档案</button>
   </nav>
 
   <!-- ============ 双人合婚 ============ -->
@@ -37,7 +39,7 @@
     <div class="card">
       <h3><span class="seal">甲</span>甲方信息</h3>
       <div class="form-grid">
-        <div><label for="m-a-name">姓名（可选）</label><input id="m-a-name" placeholder="TA"></div>
+        <div><label for="m-a-name">姓名（可选）</label><input id="m-a-name" maxlength="80" placeholder="TA"></div>
         <div><label for="m-a-gender">性别</label><select id="m-a-gender"><option value="男">男</option><option value="女">女</option></select></div>
         <div><label for="m-a-year">公历年</label><input id="m-a-year" type="number" min="1900" max="2100" value="1995"></div>
         <div><label for="m-a-month">月</label><input id="m-a-month" type="number" min="1" max="12" value="8"></div>
@@ -48,7 +50,7 @@
     <div class="card">
       <h3><span class="seal">乙</span>乙方信息</h3>
       <div class="form-grid">
-        <div><label for="m-b-name">姓名（可选）</label><input id="m-b-name" placeholder="TA"></div>
+        <div><label for="m-b-name">姓名（可选）</label><input id="m-b-name" maxlength="80" placeholder="TA"></div>
         <div><label for="m-b-gender">性别</label><select id="m-b-gender"><option value="女">女</option><option value="男">男</option></select></div>
         <div><label for="m-b-year">公历年</label><input id="m-b-year" type="number" min="1900" max="2100" value="1997"></div>
         <div><label for="m-b-month">月</label><input id="m-b-month" type="number" min="1" max="12" value="3"></div>
@@ -57,6 +59,31 @@
       </div>
     </div>
     </div>
+    <section class="card west-options">
+      <label class="opt-in"><input id="west-enable" type="checkbox"> 东西方对照视角</label>
+      <div hidden id="west-fields">
+        <p class="hint">西方对照采用出生地当地钟表时间，请填准确小时与分钟。北纬、东经为正，南纬、西经为负。仅本地使用，不改变合婚分数。</p>
+        <div class="pair">
+          <div>
+            <h4>甲方出生地</h4>
+            <div class="form-grid">
+              <div><label for="m-a-minute">分钟</label><input type="number" id="m-a-minute" min="0" max="59" placeholder="0–59"></div>
+              <div><label for="m-a-lat">纬度 °</label><input type="number" id="m-a-lat" step="any" placeholder="如 39.9"></div>
+              <div><label for="m-a-lon">经度 °</label><input type="number" id="m-a-lon" step="any" placeholder="如 116.4"></div>
+            </div>
+          </div>
+          <div>
+            <h4>乙方出生地</h4>
+            <div class="form-grid">
+              <div><label for="m-b-minute">分钟</label><input type="number" id="m-b-minute" min="0" max="59" placeholder="0–59"></div>
+              <div><label for="m-b-lat">纬度 °</label><input type="number" id="m-b-lat" step="any" placeholder="如 39.9"></div>
+              <div><label for="m-b-lon">经度 °</label><input type="number" id="m-b-lon" step="any" placeholder="如 116.4"></div>
+            </div>
+          </div>
+        </div>
+        <p class="hint">支持 1900–2050 年，采用热带黄道和近似星位。内置时区数据为 2019b，时区改革、夏令时和星座交界可能影响结果。</p>
+      </div>
+    </section>
     <div class="btn-row">
       <button class="btn" id="btn-match">开始合婚</button>
     </div>
@@ -68,7 +95,7 @@
     <div class="card">
       <h3 id="personal-title">本人信息</h3>
       <div class="form-grid">
-        <div><label for="s-name">姓名（可选）</label><input id="s-name" placeholder="你的称呼"></div>
+        <div><label for="s-name">姓名（可选）</label><input id="s-name" maxlength="80" placeholder="你的称呼"></div>
         <div><label for="s-gender">性别</label><select id="s-gender"><option value="男">男</option><option value="女">女</option></select></div>
         <div><label for="s-year">公历年</label><input id="s-year" type="number" min="1900" max="2100" value="1995"></div>
         <div><label for="s-month">月</label><input id="s-month" type="number" min="1" max="12" value="8"></div>
@@ -102,6 +129,59 @@
     <div id="calendar-result"></div>
   </div>
 
+  <div class="panel" id="panel-divination">
+    <section class="card">
+      <h3>梅花易数 · 一事一测</h3>
+      <label for="question">想问的事（可选，最多 200 字）</label>
+      <input id="question" maxlength="200" autocomplete="off" placeholder="例如：我该如何准备下周的面试？">
+      <div class="form-grid casting">
+        <div><label for="casting-method">起卦方式</label><select id="casting-method">
+          <option value="time">时间起卦</option><option value="numbers">数字起卦</option>
+        </select></div>
+        <div id="casting-time"><label for="casting-date">本地公历时间</label>
+          <div class="inline"><input id="casting-date" type="datetime-local" min="1900-01-01T00:00" max="2100-12-31T23:59">
+          <button class="btn btn-ghost" id="casting-now">此刻</button></div></div>
+        <div hidden id="casting-numbers" class="form-grid">
+          <div><label for="num-a">上卦数</label><input id="num-a" type="number" min="1" step="1" placeholder="正整数"></div>
+          <div><label for="num-b">下卦数</label><input id="num-b" type="number" min="1" step="1" placeholder="正整数"></div>
+          <div><label for="num-c">动爻数（选填）</label><input id="num-c" type="number" min="1" step="1" placeholder="默认两数之和"></div>
+        </div>
+      </div>
+      <p class="hint" id="casting-rule"></p>
+    </section>
+    <div class="btn-row"><button class="btn" id="btn-divination">起卦</button></div>
+    <div id="divination-result"></div>
+  </div>
+
+  <div class="panel" id="panel-archive">
+    <section class="card">
+      <h3>本地档案</h3>
+      <p>在个人排盘或双人合婚结果中点击「存入档案」，即可在这里切换和重算。</p>
+      <p class="hint">仅保存在此浏览器。JSON 包含出生资料和已填写的占星坐标，请妥善保管。导入将合并记录，重复项保留本机版本。</p>
+      <div class="archive-actions">
+        <button class="btn btn-ghost" id="backup">导出 JSON</button>
+        <button class="btn btn-ghost" id="restore">导入 JSON</button>
+        <input type="file" id="archive-file" accept=".json,application/json" hidden>
+        <button class="btn btn-ghost danger" id="erase">清空档案</button>
+      </div>
+      <p id="archive-status" role="status" class="status"></p>
+      <div id="archive-list"></div>
+    </section>
+  </div>
+  <dialog id="save-record">
+    <form id="record-form">
+      <h3>存入本地档案</h3>
+      <label for="record-label">档案名称</label>
+      <input id="record-label" maxlength="60" required autofocus autocomplete="off">
+      <p class="hint">保存重算所需的输入。不会保存密钥、问事或 AI 报告。</p>
+      <div class="archive-actions">
+        <button type="button" id="record-cancel" class="btn btn-ghost">取消</button>
+        <button id="record-confirm" class="btn">确认保存</button>
+      </div>
+      <p id="save-status" class="status err" role="status"></p>
+    </form>
+  </dialog>
+
   <!-- ============ API 设置 ============ -->
   <div class="panel" id="panel-settings">
     <div class="card">
@@ -132,6 +212,10 @@
 <script src="js/ai.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/export.js"></script>
+<script src="lib/circular-natal.umd.js"></script>
+<script src="js/astro.js"></script>
+<script src="js/divination.js"></script>
+<script src="js/storage.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

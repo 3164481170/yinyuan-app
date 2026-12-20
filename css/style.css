@@ -220,3 +220,52 @@ label { font-size: 13px; margin-bottom: 5px; }
 .png-sheet .chosen { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .png-sheet .palace { margin-top: 10px; }
 .png-sheet .disclaimer { margin: 8px 0 0; }
+
+/* V3 问事、档案与可选双人星盘 */
+[hidden] { display: none !important; }
+.tabs { grid-template-columns: repeat(8,minmax(0,1fr)); }
+.west-options { margin-top: 16px; padding-block: 15px; }
+.opt-in { display: flex; align-items: center; gap: 10px; color: var(--accent); cursor: pointer; font-size: 15px; margin: 0; }
+.opt-in input { width: 18px; height: 18px; accent-color: var(--accent); }
+.west-options h4 { margin: 12px 0 6px; }
+.west-options .form-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.card details { margin-top: 12px; }
+.card summary { color: var(--accent); cursor: pointer; }
+.casting { margin-top: 16px; grid-template-columns: 1fr 2fr; }
+.inline, .archive-actions, .archive-item { display: flex; gap: 10px; align-items: center; }
+.inline .btn { flex-shrink: 0; }
+.gua-set { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 18px 0; }
+.gua { border-radius: 12px; padding: 16px 4px; background: var(--bg); text-align: center; }
+.gua span, .gua small { font-size: 13px; color: var(--ink-soft); }
+.gua h4 { font: bold 23px/1.7 var(--serif); color: var(--accent); }
+.lines { width: 74%; max-width: 116px; margin: 12px auto 16px; }
+.yao { display:flex; justify-content: space-between; color: var(--ink); margin: 7px 0; }
+.yao::before, .yin::after { content: ""; width: 44%; height: 8px; background: currentColor; }
+.yang::before { width: 100%; }
+.yao.moving { color: var(--bad); }
+.verse { padding: 6px 0 14px; }
+.verse + .verse, .archive-item { border-top: 1px solid var(--line); }
+.archive-actions { flex-wrap: wrap; margin-top: 18px; }
+.archive-item { padding: 16px 0; }
+.archive-item > div { flex: 1; min-width: 0; }
+#archive-list { margin-top: 12px; }
+.btn.danger { color: var(--bad); border-color: var(--bad); }
+dialog { margin: auto; width: min(420px,92vw); background: var(--card); color: var(--ink); padding: 24px; border-radius: 16px; border: 1px solid var(--line); }
+dialog::backdrop { background: #14231e87; }
+dialog h3 { margin-bottom: 14px; }
+dialog .archive-actions { justify-content: flex-end; }
+@media(max-width: 860px) {
+  .tabs { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+@media(max-width: 680px) {
+  .casting { grid-template-columns: 1fr; }
+  #casting-numbers { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #casting-numbers > div:last-child { grid-column: 1/-1; }
+  .gua-set { gap: 5px; }
+  .gua { padding: 10px 2px; }
+  .gua span, .gua small { font-size: 11px; }
+  .gua h4 { font-size: 18px; }
+  .yao::before, .yin::after { height: 6px; }
+  .archive-actions .btn, .archive-item .btn, .export-tools .btn { padding: 7px 10px; letter-spacing: 0; }
+  .archive-item { gap: 6px; }
+}

@@ -28,6 +28,7 @@
   for (const btn of document.querySelectorAll('.tab-btn')) {
     btn.onclick = () => {
       current = btn.dataset.tab;
+      if (current === 'archive') showArchive();
       for (const b of document.querySelectorAll('.tab-btn')) {
         b.classList.toggle('active', b === btn);
         b.setAttribute('aria-pressed', b === btn);
@@ -140,6 +141,15 @@
       var bar = document.querySelector('#match-result .score-bar i');
       if (bar) bar.style.width = score.total + '%';
     });
+    if ($('west-enable').checked) {
+      const block = document.createElement('div');
+      try { block.innerHTML = westernCard(a, b, pA, pB); }
+      catch (e) {
+        block.id = 'west-error';
+        block.innerHTML = card('西方对照暂不可用', esc(e.message) + hint('东方合婚仍可使用，保存时仅记录东方信息。'));
+      }
+      $('match-result').querySelector('.score-wrap').after(block);
+    }
     Charts.mount('match', score);
     attachReport('match', ctx);
   }
@@ -147,6 +157,7 @@
   function attachReport(module, data) {
     AI.attach(module, data);
     ReportImage.attach(module);
+    if (Archive.types[module]) archiveButton(module);
   }
   function plot(label) {
     return '<div class="plot"><canvas role="img" aria-label="' + label + '"></canvas></div>';
@@ -306,6 +317,214 @@
     } catch (e) { failure('calendar', e); }
   };
 
+  /* ---------- 西方对照，独立于合婚计分和模型上下文 ---------- */
+  $('west-enable').onchange = () => { $('west-fields').hidden = !$('west-enable').checked; };
+  function readGeo(prefix) {
+    const read = suffix => $(prefix + '-' + suffix).valueAsNumber;
+    return {minute:read('minute'), latitude:read('lat'), longitude:read('lon')};
+  }
+  function westernCard(a, b, pA, pB) {
+    const left = Astro.natal(a, readGeo('m-a')), right = Astro.natal(b, readGeo('m-b'));
+    const point = p => p.sign + ' ' + p.degree.toFixed(1) + '°';
+    const rows = ['sun','moon','asc','mercury','venus','mars','jupiter','saturn','uranus','neptune','pluto']
+      .map(k => [left.points[k].name, point(left.points[k]), point(right.points[k])]);
+    const cross = Astro.compare(left, right);
+    return card('东西方对照 · 热带黄道',
+      kv('东方日主', '甲方 ' + pA.dayGan + '　乙方 ' + pB.dayGan) +
+      kv('甲方时区', esc(left.zone) + ' UTC' + left.offset) + kv('乙方时区', esc(right.zone) + ' UTC' + right.offset) +
+      table(['星体 / 角点','甲方','乙方'], rows) +
+      '<div class="section-title">双方主要相位 · 容许度 5°</div>' +
+      (cross.length ? tags(cross.map(p => '甲' + p.a + ' ' + p.label + ' 乙' + p.b + ' · 偏差 ' + p.orb.toFixed(1) + '°')) : '无符合条件的相位') +
+      '<details><summary>查看各自本命主要相位</summary>' +
+      kv('甲方',left.major.join('、') || '无') + kv('乙方',right.major.join('、') || '无') + '</details>' +
+      hint('近似星位仅供对照。时区数据 2019b，请核对上方偏移量。星座及相位交界处可能有误差，未计入合婚分数。'));
+  }
+
+  /* ---------- 问事起卦 ---------- */
+  function nowForCasting() {
+    const date = new Date();
+    const pad = n => String(n).padStart(2,'0');
+    $('casting-date').value = date.getFullYear() + '-' + pad(date.getMonth()+1) + '-' + pad(date.getDate()) +
+      'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+    clear('divination');
+  }
+  function changeMethod() {
+    const time = $('casting-method').value === 'time';
+    $('casting-time').hidden = !time;
+    $('casting-numbers').hidden = time;
+    $('casting-rule').textContent = time ?
+      '农历年支序数加月、日取上卦，再加时支序数取下卦和动爻。闰月按同名月，子时按公历零点换日。' :
+      '前两数分别除 8 取余，第三数除 6 取余定动爻。余 0 时分别取 8 和 6。';
+    clear('divination');
+  }
+  $('casting-method').onchange = changeMethod;
+  $('casting-now').onclick = nowForCasting;
+  $('panel-divination').oninput = () => clear('divination');
+  changeMethod();
+  nowForCasting();
+
+  function guaPanel(title, gua, moving) {
+    const lines = gua.lines.map((yang, i) =>
+      '<div class="yao ' + (yang ? 'yang' : 'yin') + (moving === i+1 ? ' moving' : '') +
+        '" aria-label="' + (i+1) + '爻' + (yang ? '阳' : '阴') + (moving === i+1 ? '动' : '') + '"></div>');
+    return '<article class="gua"><span>' + title + ' · 第 ' + gua.number + ' 卦</span><h4>' + gua.name + '</h4>' +
+      '<div class="lines">' + lines.reverse().join('') + '</div>' +
+      '<small>上' + gua.upper + ' · 下' + gua.lower + '</small></article>';
+  }
+  $('btn-divination').onclick = () => {
+    clear('divination');
+    try {
+      const question = $('question').value.trim();
+      let result, source;
+      if ($('casting-method').value === 'time') {
+        const value = $('casting-date').value;
+        if (!$('casting-date').checkValidity() || !value) throw new Error('请填写有效的起卦时间');
+        const [y,m,d,h] = value.split(/[-T:]/).map(Number);
+        result = Divination.byTime(y,m,d,h);
+        source = value.replace('T',' ') + ' · 农历' + result.lunar;
+      } else {
+        result = Divination.byNumbers($('num-a').valueAsNumber, $('num-b').valueAsNumber,
+          $('num-c').value === '' ? undefined : $('num-c').valueAsNumber);
+        source = '上卦数、下卦数与动爻数';
+      }
+      const {original, mutual, changed, line, body, use, relation, advice, counts} = result;
+      const entries = [['本卦',original],['互卦',mutual],['变卦',changed]];
+      $('divination-result').innerHTML = card('一事一测 · ' + result.method,
+        (question ? kv('所问',esc(question)) : '') + hint(esc(source) + ' · 取数 ' + counts.join(' / ')) +
+        '<div class="gua-set">' + entries.map(([title, g],i) => guaPanel(title,g,i === 0 ? line : 0)).join('') + '</div>' +
+        hint('爻位自下而上，朱色标记本卦动爻。互卦取二三四爻为下卦、三四五爻为上卦。') +
+        kv('动爻', '第 ' + line + ' 爻 · ' + (original.lines[line-1] ? '阳变阴' : '阴变阳')) +
+        kv('体用', '体为' + body + '，用为' + use + ' · ' + relation) + kv('提示', advice)) +
+        card('卦辞与简释',entries.map(([title,g]) => '<div class="verse">' + kv(title + ' · ' + g.name,g.text) +
+          hint(g.note) + '</div>').join(''));
+      attachReport('divination', {question, ...result});
+    } catch (error) { failure('divination', error); }
+  };
+
+  /* ---------- 手动保存、切换、合并档案 ---------- */
+  const archiveDialog = $('save-record');
+  function action(label, callback) {
+    const button = document.createElement('button');
+    button.className = 'btn btn-ghost';
+    button.textContent = label;
+    button.onclick = callback;
+    return button;
+  }
+  function archiveButton(type) {
+    const tools = $(type + '-result').querySelector('.export-tools');
+    const button = action('存入档案', () => {
+      const people = type === 'match' ? [readPerson('m-a'),readPerson('m-b')] : [readPerson('s')];
+      if (type === 'match' && $('west-enable').checked && !$('west-error')) {
+        people[0].geo = readGeo('m-a');
+        people[1].geo = readGeo('m-b');
+      }
+      const row = {type, people};
+      if (type === 'luck') row.year = $('luck-year').valueAsNumber;
+      if (type === 'ziwei') row.date = $('transit-date').value;
+      $('record-label').value = (people.map(p => p.name).join(' × ') + ' · ' + Archive.types[type]).slice(0,60);
+      $('save-status').textContent = '';
+      $('record-form').onsubmit = event => {
+        event.preventDefault();
+        try {
+          const prev = Archive.read();
+          const next = Archive.merge(prev,[{...row,label:$('record-label').value,saved:Date.now()}]);
+          if (next.length !== prev.length) Archive.write(next);
+          tools.querySelector('.status').textContent = next.length === prev.length ? '已有相同档案，保留原记录。' : '已存入本地档案。';
+          archiveDialog.close();
+        } catch (e) { $('save-status').textContent = e.message; }
+      };
+      archiveDialog.showModal();
+      $('record-label').select();
+    });
+    button.classList.add('save-entry');
+    tools.prepend(button);
+  }
+  $('record-cancel').onclick = () => archiveDialog.close();
+  function loadRecord(row) {
+    const match = row.type === 'match';
+    const prefixes = match ? ['m-a','m-b'] : ['s'];
+    clearTimeout(redraw);
+    if (match) {
+      $('west-enable').checked = !!row.people[0].geo;
+      $('west-enable').onchange();
+    } else {
+      Object.keys(personal).forEach(clear);
+      $('luck-year').value = row.year ?? Math.max(now.getFullYear(),row.people[0].y);
+      $('transit-date').value = row.date ?? today;
+    }
+    row.people.forEach((p, i) => {
+      const values = {name:p.name, gender:p.gender, year:p.y, month:p.m, day:p.d, hour:p.hour};
+      if (match) Object.assign(values, {minute:p.geo?.minute ?? '',lat:p.geo?.latitude ?? '',lon:p.geo?.longitude ?? ''});
+      for (const [key, value] of Object.entries(values)) $(prefixes[i] + '-' + key).value = value;
+    });
+    document.querySelector('[data-tab="' + row.type + '"]').click();
+    $(match ? 'btn-match' : 'btn-single').click();
+    $(row.type + '-result').scrollIntoView({block:'start'});
+  }
+  const archiveStatus = $('archive-status');
+  function showArchive(message = '') {
+    const list = $('archive-list');
+    list.replaceChildren();
+    try {
+      const rows = Archive.read();
+      archiveStatus.textContent = message + ' 共 ' + rows.length + ' 条档案';
+      $('backup').disabled = !rows.length;
+      for (const row of rows) {
+        const item = document.createElement('article');
+        item.className = 'archive-item';
+        const desc = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = row.label;
+        const info = document.createElement('div');
+        info.className = 'hint';
+        info.textContent = Archive.types[row.type] + ' · ' + row.people.map(p => [p.y,p.m,p.d].join('-')).join(' / ') +
+          ' · 保存于 ' + new Date(row.saved).toLocaleDateString();
+        desc.append(title,info);
+        const remove = action('删除', () => {
+          if (!confirm('删除档案“' + row.label + '”？')) return;
+          try {
+            Archive.write(Archive.read().filter(r => JSON.stringify(r) !== JSON.stringify(row)));
+            showArchive('已删除。');
+          } catch (e) { archiveStatus.textContent = e.message; }
+        });
+        remove.classList.add('danger');
+        item.append(desc,action('载入', () => loadRecord(row)),remove);
+        list.append(item);
+      }
+    } catch (e) { archiveStatus.textContent = e.message; }
+  }
+  $('erase').onclick = () => {
+    if (!confirm('清空本机所有命盘与合婚档案？无法撤销，建议先导出备份。API 设置会保留。')) return;
+    try { Archive.clear(); showArchive('已清空。'); }
+    catch (e) { archiveStatus.textContent = e.message; }
+  };
+  $('backup').onclick = () => {
+    try {
+      const file = new Blob([Archive.encode(Archive.read())],{type:'application/json'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = '知时-本地档案-' + today + '.json';
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href),60000);
+    } catch (e) { archiveStatus.textContent = e.message; }
+  };
+  $('restore').onclick = () => $('archive-file').click();
+  $('archive-file').onchange = async function () {
+    const file = this.files[0];
+    if (!file) return;
+    try {
+      if (file.size > 2000000) throw new Error('备份超过 2 MB');
+      const incoming = Archive.decode(await file.text());
+      const before = Archive.read(), merged = Archive.merge(before,incoming);
+      const count = merged.length - before.length;
+      if (count) Archive.write(merged);
+      showArchive('新增 ' + count + ' 条，跳过重复 ' + (incoming.length - count) + ' 条。');
+    } catch (e) { archiveStatus.textContent = '导入失败，原档案未变更。' + e.message; }
+    finally { this.value = ''; }
+  };
+
   /* ---------- 自测钩子（?test=1） ---------- */
   window.__runSelfTest = function () {
     var pre = $('selftest');
@@ -367,12 +586,30 @@
       let invalid = false;
       try { Almanac.parse('2025-02-29'); } catch (_) { invalid = true; }
       check('leap', invalid && Almanac.parse('2024-02-29').next(1).toYmd() === '2024-03-01');
-      const modes = { match: '感情合婚', single: '感情合婚', full: '全盘解析', ziwei: '全盘解析', luck: '流年运势', calendar: '择吉参谋' };
+      const modes = { match: '感情合婚', single: '感情合婚', full: '全盘解析', ziwei: '全盘解析', luck: '流年运势', calendar: '择吉参谋', divination: '一事一测' };
       check('prompts', Object.entries(modes).every(([key, mode]) => {
         const [system, input] = AI.messages(key, {sample: key});
         return system.content.includes(mode) && system.content.includes('禁止编造') &&
           JSON.parse(input.content.split('\n')[1]).sample === key;
       }));
+      const timeCast = Divination.byTime(2024,2,10,0);
+      const numbered = Divination.byNumbers(1,1,1);
+      check('divination', timeCast.original.name === '剥' && timeCast.mutual.name === '坤' &&
+        timeCast.line === 2 && timeCast.changed.name === '蒙' && numbered.original.name === '乾' &&
+        numbered.changed.name === '姤' && numbered.relation === '体用比和' &&
+        Divination.byNumbers(8,8,6).line === 6 && Divination.byNumbers(2,3).relation === '体克用');
+      check('divination_guard', Divination.conflicts(numbered, '本卦为坤卦') &&
+        Divination.conflicts(numbered, '动爻在第六爻') && !Divination.conflicts(numbered, '本卦乾卦，变卦姤卦，动爻在第一爻'));
+      const west = Astro.natal(person,{latitude:39.9,longitude:116.4,minute:30});
+      check('astro', west.points.sun.sign === '狮子座' && west.points.moon.sign === '白羊座' &&
+        west.points.asc.sign === '射手座' && west.major.includes('太阳 合 金星') &&
+        Astro.compare(west,west).filter(v => v.orb === 0).length >= 11);
+      const sample = {type:'full', label:'示例', saved:1, people:[{...person,name:'示例'}]};
+      const records = Archive.decode(Archive.encode([sample]));
+      let rejected = false;
+      try { Archive.decode(JSON.stringify({version:1,records:[{...sample, key:'example'}]})); }
+      catch (_) { rejected = true; }
+      check('archive', rejected && records[0].people[0].y === 1995 && Archive.merge(records,[sample]).length === 1);
       const report = document.createElement('div');
       const markdown = '# 解读\n\n- **重点**\n\n|五行|明字|\n|---|---|\n|木|3|\n\n' +
         '[外链](https://example.invalid) ![图](x) <img src=x onerror="alert(1)">';
