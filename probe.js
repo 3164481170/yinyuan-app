@@ -46,4 +46,18 @@ for (const key of ['decadal', 'yearly', 'monthly', 'daily']) {
   assert.equal(scope.mutagen.length, 4);
   console.log(scope.name, scope.heavenlyStem + scope.earthlyBranch, names[scope.index], scope.mutagen);
 }
+for (const file of ['lib/circular-natal.umd.js', 'js/almanac.js', 'js/astro.js']) {
+  vm.runInContext(fs.readFileSync(__dirname + '/' + file, 'utf8'), sandbox, {filename:file});
+}
+const location = {minute:30, latitude:39.9, longitude:116.4};
+const west = sandbox.Astro.natal({y:1995, m:8, d:15, hour:14}, location);
+assert.equal(west.points.sun.sign, '狮子座');
+assert.equal(west.points.moon.sign, '白羊座');
+assert.equal(west.points.asc.sign, '射手座');
+assert.equal(Object.keys(west.points).length, 11);
+assert.ok(west.major.includes('太阳 合 金星'));
+assert.ok(Math.abs(west.points.mars.deg - 195.159) < 0.1);
+const early = new sandbox.CircularNatal.Origin({year:1900, month:7, date:15, hour:14, ...location});
+assert.ok(Math.abs(early.julianDate - 2415246.7708333) < 0.00001);
+console.log('MARK astro=PASS');
 console.log('MARK probe=PASS');
