@@ -60,4 +60,38 @@ assert.ok(Math.abs(west.points.mars.deg - 195.159) < 0.1);
 const early = new sandbox.CircularNatal.Origin({year:1900, month:7, date:15, hour:14, ...location});
 assert.ok(Math.abs(early.julianDate - 2415246.7708333) < 0.00001);
 console.log('MARK astro=PASS');
+for (const name of ['divination','storage']) {
+  vm.runInContext(fs.readFileSync(__dirname + '/js/' + name + '.js','utf8'), sandbox);
+}
+const gua = sandbox.Divination;
+const all = new Set();
+for (let a=1; a<=8; a++) for (let b=1; b<=8; b++) for (let c=1; c<=6; c++) {
+  const {original, changed, mutual, line} = gua.byNumbers(a,b,c);
+  all.add(original.name);
+  assert.ok(original.text && original.note);
+  assert.equal(line, c);
+  assert.ok(original.lines.every((bit,i) => changed.lines[i] === (i === c-1 ? 1-bit : bit)));
+  assert.equal(mutual.lines.join(''), [1,2,3,2,3,4].map(i=>original.lines[i]).join(''));
+}
+assert.equal(all.size,64);
+assert.equal(gua.byTime(2024,2,10,0).original.name,'剥');
+assert.equal(gua.byTime(2024,2,10,0).changed.name,'蒙');
+assert.equal(gua.byNumbers(8,8,6).changed.name,'剥');
+assert.equal(gua.byNumbers(1,1,1).changed.name,'姤');
+assert.throws(()=>gua.byNumbers(0,3));
+console.log('MARK divination=PASS (384 combinations)');
+const archives = sandbox.Archive;
+sandbox.Blob = Blob;
+const record = {type:'match',label:'样例',saved:1,people:['男','女'].map(gender =>
+  ({name:'甲',gender,y:1995,m:8,d:15,hour:14,geo:location}))};
+const encoded = archives.encode([record]);
+const parsed = archives.decode(encoded);
+assert.equal(archives.merge(parsed,parsed).length,1);
+assert.equal(archives.encode(parsed),encoded);
+for (const invalid of [{version:2,records:[]}, {version:1,records:[record,{...record,key:'mock'}]},
+  {version:1,records:[{...record,people:record.people.map(p=>({...p,geo:{...p.geo,latitude:99}}))}]}]) {
+  assert.throws(()=>archives.decode(JSON.stringify(invalid)));
+}
+assert.ok(gua.conflicts(gua.byNumbers(1,1,1),'本卦：**坤卦**'));
+console.log('MARK archive=PASS');
 console.log('MARK probe=PASS');
