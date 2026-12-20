@@ -49,12 +49,14 @@
     const h = r.horoscope(date, 6);
     const scopes = ['decadal', 'yearly', 'monthly', 'daily'].map(key => {
       const v = h[key];
+      // 超出本命十二大限时，库会返回 index=-1 和占位干支，不能当作实盘。
+      if (!palaces[v.index]) return null;
       return {
         name: v.name, gz: v.heavenlyStem + v.earthlyBranch,
-        at: palaces[v.index]?.name, names: v.palaceNames,
+        at: palaces[v.index].name, names: v.palaceNames,
         changes: Object.fromEntries(transforms.map((t, i) => [t, v.mutagen[i]]))
       };
-    });
+    }).filter(Boolean);
     return { ...summary(r), birth: r.solarDate, gender, hourKnown: hour >= 0, time: r.time,
       date, palaces, natal, scopes };
   };

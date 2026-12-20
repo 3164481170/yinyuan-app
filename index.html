@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>姻缘测算 · 八字合婚 × 紫微斗数</title>
+<title>知时 · 命理与运势</title>
 <script src="lib/lunar.js"></script>
 <script src="lib/iztro.min.js"></script>
 <link rel="stylesheet" href="css/style.css">
@@ -11,77 +11,105 @@
 <body>
 <div class="container">
   <header>
-    <h1>姻 缘 测 算</h1>
-    <div class="sub">八字排盘 · 紫微斗数 · 合婚配对 · AI 解读</div>
+    <div class="brand">
+      <svg viewBox="0 0 64 64" width="50" height="50" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="32" cy="32" r="30"/><circle cx="32" cy="32" r="24" stroke-dasharray="1 5.28"/>
+        <path d="M32 12Q33 31 52 32Q33 33 32 52Q31 33 12 32Q31 31 32 12" fill="currentColor"/>
+        <circle cx="43" cy="20" r="3" fill="currentColor"/>
+      </svg>
+      <div><h1>知时</h1><div class="sub">命理与运势</div></div>
+    </div>
+    <div id="today"></div>
+    <button class="tab-btn settings" data-tab="settings">API 设置</button>
   </header>
-
-  <div class="tabs">
+  <nav class="tabs" aria-label="排盘工具">
     <button class="tab-btn active" data-tab="match">双人合婚</button>
     <button class="tab-btn" data-tab="single">单人姻缘</button>
-    <button class="tab-btn" data-tab="settings">API 设置</button>
-  </div>
+    <button class="tab-btn" data-tab="full">八字全盘</button>
+    <button class="tab-btn" data-tab="luck">大运流年</button>
+    <button class="tab-btn" data-tab="ziwei">紫微斗数</button>
+    <button class="tab-btn" data-tab="calendar">黄历择吉</button>
+  </nav>
 
   <!-- ============ 双人合婚 ============ -->
   <div class="panel active" id="panel-match">
+    <div class="pair">
     <div class="card">
-      <h3>甲方</h3>
+      <h3><span class="seal">甲</span>甲方信息</h3>
       <div class="form-grid">
-        <div><label>姓名（可选）</label><input id="m-a-name" placeholder="TA"></div>
-        <div><label>性别</label><select id="m-a-gender"><option value="男">男</option><option value="女">女</option></select></div>
-        <div><label>公历年</label><input id="m-a-year" type="number" min="1900" max="2100" value="1995"></div>
-        <div><label>月</label><input id="m-a-month" type="number" min="1" max="12" value="8"></div>
-        <div><label>日</label><input id="m-a-day" type="number" min="1" max="31" value="15"></div>
-        <div><label>时辰（24h）</label><select id="m-a-hour"></select></div>
+        <div><label for="m-a-name">姓名（可选）</label><input id="m-a-name" placeholder="TA"></div>
+        <div><label for="m-a-gender">性别</label><select id="m-a-gender"><option value="男">男</option><option value="女">女</option></select></div>
+        <div><label for="m-a-year">公历年</label><input id="m-a-year" type="number" min="1900" max="2100" value="1995"></div>
+        <div><label for="m-a-month">月</label><input id="m-a-month" type="number" min="1" max="12" value="8"></div>
+        <div><label for="m-a-day">日</label><input id="m-a-day" type="number" min="1" max="31" value="15"></div>
+        <div><label for="m-a-hour">时辰（24h）</label><select id="m-a-hour"></select></div>
       </div>
     </div>
     <div class="card">
-      <h3>乙方</h3>
+      <h3><span class="seal">乙</span>乙方信息</h3>
       <div class="form-grid">
-        <div><label>姓名（可选）</label><input id="m-b-name" placeholder="TA"></div>
-        <div><label>性别</label><select id="m-b-gender"><option value="女">女</option><option value="男">男</option></select></div>
-        <div><label>公历年</label><input id="m-b-year" type="number" min="1900" max="2100" value="1997"></div>
-        <div><label>月</label><input id="m-b-month" type="number" min="1" max="12" value="3"></div>
-        <div><label>日</label><input id="m-b-day" type="number" min="1" max="31" value="8"></div>
-        <div><label>时辰（24h）</label><select id="m-b-hour"></select></div>
+        <div><label for="m-b-name">姓名（可选）</label><input id="m-b-name" placeholder="TA"></div>
+        <div><label for="m-b-gender">性别</label><select id="m-b-gender"><option value="女">女</option><option value="男">男</option></select></div>
+        <div><label for="m-b-year">公历年</label><input id="m-b-year" type="number" min="1900" max="2100" value="1997"></div>
+        <div><label for="m-b-month">月</label><input id="m-b-month" type="number" min="1" max="12" value="3"></div>
+        <div><label for="m-b-day">日</label><input id="m-b-day" type="number" min="1" max="31" value="8"></div>
+        <div><label for="m-b-hour">时辰（24h）</label><select id="m-b-hour"></select></div>
       </div>
+    </div>
     </div>
     <div class="btn-row">
-      <button class="btn" id="btn-match">开 始 测 算</button>
+      <button class="btn" id="btn-match">开始合婚</button>
     </div>
     <div id="match-result"></div>
   </div>
 
-  <!-- ============ 单人姻缘 ============ -->
+  <!-- 个人模块共用出生信息 -->
   <div class="panel" id="panel-single">
     <div class="card">
-      <h3>本人信息</h3>
+      <h3 id="personal-title">本人信息</h3>
       <div class="form-grid">
-        <div><label>姓名（可选）</label><input id="s-name" placeholder="你的称呼"></div>
-        <div><label>性别</label><select id="s-gender"><option value="男">男</option><option value="女">女</option></select></div>
-        <div><label>公历年</label><input id="s-year" type="number" min="1900" max="2100" value="1995"></div>
-        <div><label>月</label><input id="s-month" type="number" min="1" max="12" value="8"></div>
-        <div><label>日</label><input id="s-day" type="number" min="1" max="31" value="15"></div>
-        <div><label>时辰（24h）</label><select id="s-hour"></select></div>
+        <div><label for="s-name">姓名（可选）</label><input id="s-name" placeholder="你的称呼"></div>
+        <div><label for="s-gender">性别</label><select id="s-gender"><option value="男">男</option><option value="女">女</option></select></div>
+        <div><label for="s-year">公历年</label><input id="s-year" type="number" min="1900" max="2100" value="1995"></div>
+        <div><label for="s-month">月</label><input id="s-month" type="number" min="1" max="12" value="8"></div>
+        <div><label for="s-day">日</label><input id="s-day" type="number" min="1" max="31" value="15"></div>
+        <div><label for="s-hour">时辰（24h）</label><select id="s-hour"></select></div>
       </div>
+      <div id="year-box" hidden><label for="luck-year">查看流年</label><input type="number" id="luck-year" min="1900" max="2100"></div>
+      <div id="date-box" hidden><label for="transit-date">运限日期</label><input type="date" id="transit-date" min="1900-01-01" max="2100-12-31"></div>
       <div class="hint">时辰影响时柱与紫微命盘，尽量填写准确；不知道可选「时辰未知」。</div>
     </div>
     <div class="btn-row">
-      <button class="btn" id="btn-single">开 始 测 算</button>
+      <button class="btn" id="btn-single">查看姻缘</button>
     </div>
     <div id="single-result"></div>
+    <div id="full-result" hidden></div>
+    <div id="luck-result" hidden></div>
+    <div id="ziwei-result" hidden></div>
+  </div>
+
+  <div class="panel" id="panel-calendar">
+    <div class="card">
+      <h3>黄历查询与择吉</h3>
+      <div class="form-grid">
+        <div><label for="cal-date">查询日 / 筛选起点</label><input type="date" id="cal-date" min="1900-01-01" max="2100-12-31"></div>
+        <div><label for="scene">择吉事项</label><select id="scene"></select></div>
+        <div><label for="duration">含起始日</label><select id="duration"><option value="7">7 天</option><option value="15">15 天</option><option value="30">30 天</option></select></div>
+      </div>
+      <div class="hint" id="terms"></div>
+    </div>
+    <div class="btn-row"><button class="btn" id="btn-calendar">查询并筛选</button></div>
+    <div id="calendar-result"></div>
   </div>
 
   <!-- ============ API 设置 ============ -->
   <div class="panel" id="panel-settings">
     <div class="card">
       <h3>大模型 API（OpenAI 兼容格式）</h3>
-      <div><label>API 地址（Base URL，填到 /v1 即可）</label>
-        <input id="cfg-url" placeholder="https://api.openai.com/v1"></div>
-      <div style="margin-top:10px"><label>API Key</label>
-        <input id="cfg-key" type="password" placeholder="sk-..."></div>
-      <div style="margin-top:10px"><label>模型名称</label>
-        <input id="cfg-model" placeholder="deepseek-chat / gpt-4o-mini / ..."></div>
-      <div class="hint">配置保存在浏览器 localStorage，仅本机使用，不会上传。兼容 DeepSeek、智谱、Kimi、Ollama 等一切 OpenAI 格式接口。</div>
+      <div><label for="cfg-url">API 地址（Base URL，填到 /v1 即可）</label><input id="cfg-url" placeholder="https://api.openai.com/v1"></div>
+      <div style="margin-top:10px"><label for="cfg-key">API Key</label><input id="cfg-key" type="password" placeholder="sk-..."></div>
+      <div style="margin-top:10px"><label for="cfg-model">模型名称</label><input id="cfg-model" placeholder="deepseek-chat / gpt-4o-mini / ..."></div>
+      <div class="hint">配置保存在本机浏览器。测试连接或生成解读时，密钥将发送到上述地址。请使用可信接口，确保它支持浏览器跨域请求。</div>
       <div class="btn-row" style="text-align:left">
         <button class="btn btn-ghost" id="btn-save">保 存</button>
         <button class="btn btn-ghost" id="btn-test" style="margin-left:10px">测试连接</button>
@@ -91,7 +119,7 @@
   </div>
 
   <pre id="selftest"></pre>
-  <div class="disclaimer">※ 命理测算仅供娱乐参考，缘分仍需真心经营 ※</div>
+  <div class="disclaimer">本地排盘 · 传统文化内容仅供娱乐参考</div>
 </div>
 
 <script src="js/bazi.js"></script>

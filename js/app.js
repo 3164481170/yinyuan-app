@@ -17,15 +17,43 @@
   }
   ['m-a-hour', 'm-b-hour', 's-hour'].forEach(function (id) { fillHours($(id)); });
 
-  // Tab 切换
-  document.querySelectorAll('.tab-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      document.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.remove('active'); });
-      document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('active'); });
-      btn.classList.add('active');
-      $('panel-' + btn.dataset.tab).classList.add('active');
-    });
-  });
+  const personal = {single: '查看姻缘', full: '展开八字全盘', luck: '查看大运流年', ziwei: '排紫微命盘'};
+  const now = new Date();
+  const today = Solar.fromYmd(now.getFullYear(), now.getMonth() + 1, now.getDate()).toYmd();
+  const lunar = Almanac.parse(today).getLunar();
+  $('today').textContent = today + '  ·  农历' + lunar.getMonthInChinese() + '月' + lunar.getDayInChinese() + '  ·  ' + lunar.getDayInGanZhi() + '日';
+  $('luck-year').value = now.getFullYear();
+  $('cal-date').value = $('transit-date').value = today;
+  let current = 'match';
+  for (const btn of document.querySelectorAll('.tab-btn')) {
+    btn.onclick = () => {
+      current = btn.dataset.tab;
+      for (const b of document.querySelectorAll('.tab-btn')) {
+        b.classList.toggle('active', b === btn);
+        b.setAttribute('aria-pressed', b === btn);
+      }
+      const panel = personal[current] ? 'single' : current;
+      for (const el of document.querySelectorAll('.panel')) el.classList.toggle('active', el.id === 'panel-' + panel);
+      if (personal[current]) {
+        $('personal-title').textContent = btn.textContent + ' · 出生信息';
+        $('btn-single').textContent = personal[current];
+        $('year-box').hidden = current !== 'luck';
+        $('date-box').hidden = current !== 'ziwei';
+        for (const key in personal) $(key + '-result').hidden = key !== current;
+      }
+    };
+  }
+  function clear(module) {
+    AI.stop(module);
+    $(module + '-result').replaceChildren();
+  }
+  $('panel-match').oninput = () => clear('match');
+  $('panel-single').oninput = event => {
+    if (event.target.id === 'scope') return;
+    if (event.target.id === 'luck-year') clear('luck');
+    else if (event.target.id === 'transit-date') clear('ziwei');
+    else Object.keys(personal).forEach(clear);
+  };
 
   function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   /* ---------- 公共渲染 ---------- */
@@ -35,7 +63,7 @@
       '<div class="bazi-grid">' + cols.map(function (c) {
         return '<div class="bazi-col"><div class="tag">' + c[0] + '柱</div><div class="gz">' + c[1] + '</div><div class="ny">' + c[2] + '</div></div>';
       }).join('') + '</div>' +
-      (p.hourKnown ? '' : '<div class="hint">※ 时辰未知，时柱按午时（12:00）暂代，仅供参考；日柱年柱准确。</div>') +
+      (p.hourKnown ? '' : '<div class="hint">※ 时辰未知，时柱按午时（12:00）暂代，仅供参考。</div>') +
       '</div>';
   }
   function ziweiCard(zw, name) {
@@ -45,7 +73,7 @@
       '</div>';
   }
   function readPerson(prefix) {
-    var y = parseInt($(prefix + '-year').value, 10), m = parseInt($(prefix + '-month').value, 10), d = parseInt($(prefix + '-day').value, 10);
+    var y = Number($(prefix + '-year').value), m = Number($(prefix + '-month').value), d = Number($(prefix + '-day').value);
     Almanac.validate(y, m, d);
     return {
       name: $(prefix + '-name').value.trim() || ($(prefix + '-gender').value === '男' ? '男方' : '女方'),
@@ -79,8 +107,8 @@
     }).join('');
     var ctx = {
       mode: '双人合婚',
-      甲方: { 姓名: a.name, 性别: a.gender, 出生: pA.solar, 八字: pA.gz, 纳音: pA.naYin, 生肖: pA.zodiac, 日主: pA.dayGan + '(' + pA.dayWuxing + ')', 紫微夫妻宫: zwA.spouse },
-      乙方: { 姓名: b.name, 性别: b.gender, 出生: pB.solar, 八字: pB.gz, 纳音: pB.naYin, 生肖: pB.zodiac, 日主: pB.dayGan + '(' + pB.dayWuxing + ')', 紫微夫妻宫: zwB.spouse },
+      甲方: { ...pA, 紫微夫妻宫: zwA.spouse },
+      乙方: { ...pB, 紫微夫妻宫: zwB.spouse },
       算法得分: { 总分: score.total, 评级: score.grade, 明细: score.items }
     };
     $('match-result').innerHTML =
@@ -92,49 +120,163 @@
       '<div class="card"><h3>合婚明细</h3><table class="detail"><tr><th>项目</th><th>说明</th><th>加减</th></tr>' + rows + '</table>' +
         '<div class="hint">基础分 50，按传统合婚规则加减。评分基于公开的干支合冲规则，确定性计算、可复现。</div></div>' +
       baziCard(pA, a.name) + baziCard(pB, b.name) +
-      ziweiCard(zwA, a.name) + ziweiCard(zwB, b.name) +
-      '<div class="card"><h3>AI 姻缘解读 <button class="btn btn-ghost" id="btn-stop-match" style="float:right">停止</button></h3>' +
-        '<div class="llm-output" id="llm-match"></div><div class="status" id="st-match"></div></div>';
+      ziweiCard(zwA, a.name) + ziweiCard(zwB, b.name);
     requestAnimationFrame(function () {
       var bar = document.querySelector('#match-result .score-bar i');
       if (bar) bar.style.width = score.total + '%';
     });
-    $('btn-stop-match').addEventListener('click', function () { AI.stop(); });
-    AI.ask(ctx, '请为 ' + a.name + '（' + a.gender + '）与 ' + b.name + '（' + b.gender + '）做合婚解读：先总评算法得分与评级，再从生肖年支、日主五行、日支夫妻宫、纳音、双方紫微夫妻宫星曜几个维度逐条分析相处之道，最后给出 2-3 条务实建议。',
-      $('llm-match'), $('st-match'));
+    AI.attach('match', ctx);
   }
 
-  /* ---------- 单人 ---------- */
-  $('btn-single').addEventListener('click', function () {
-    var out = $('single-result');
+  const card = (title, html) => '<section class="card"><h3>' + title + '</h3>' + html + '</section>';
+  const hint = text => '<div class="hint">' + text + '</div>';
+  const kv = (key, value) => '<div class="kv"><b>' + key + '　</b>' + value + '</div>';
+  const tags = values => values.map(v => '<span class="pill">' + v + '</span>').join('');
+  function table(headers, rows) {
+    return '<div class="scroll"><table class="detail"><thead><tr>' +
+      headers.map(v => '<th>' + v + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.map(row => '<tr>' + row.map(v => '<td>' + v + '</td>').join('') + '</tr>').join('') +
+      '</tbody></table></div>';
+  }
+  function failure(module, error) {
+    clear(module);
+    $(module + '-result').innerHTML = card('请检查输入', esc(error.message));
+  }
+  $('btn-single').onclick = () => {
     try {
-      var s = readPerson('s');
-      var p = Engine.paipan(s.y, s.m, s.d, s.hour, s.gender);
-      var zw = Engine.ziweiSpouse(s.y, s.m, s.d, s.hour, s.gender);
-      var pts = Engine.singlePoints(p);
-      renderSingle(s, p, zw, pts);
-    } catch (e) {
-      out.innerHTML = '<div class="card"><span class="status err">输入有误：' + esc(e.message) + '</span></div>';
-    }
-  });
+      const person = readPerson('s');
+      const {y, m, d, hour, gender, name} = person;
+      if (current === 'single') {
+        const p = Engine.paipan(y, m, d, hour, gender);
+        const z = Engine.ziweiSpouse(y, m, d, hour, gender);
+        const pts = Engine.singlePoints(p);
+        $('single-result').innerHTML = baziCard(p, name) +
+          card('姻缘要点', pts.map(v => kv(v.label, v.text)).join('')) + ziweiCard(z, name);
+        AI.attach('single', {本人: p, 紫微夫妻宫: z.spouse, 姻缘要点: pts});
+      } else if (current === 'full') {
+        renderFull(name, Engine.fullChart(person));
+      } else if (current === 'luck') {
+        renderLuck(person, Number($('luck-year').value));
+      } else if (current === 'ziwei') {
+        const date = $('transit-date').value;
+        if (Almanac.parse(date).toYmd() < Solar.fromYmd(y, m, d).toYmd()) throw new Error('运限日期不能早于生日');
+        renderZiwei(Engine.ziwei(person, date));
+      }
+    } catch (e) { failure(current, e); }
+  };
 
-  function renderSingle(s, p, zw, pts) {
-    var ctx = {
-      mode: '单人姻缘分析',
-      本人: { 姓名: s.name, 性别: s.gender, 出生: p.solar, 八字: p.gz, 纳音: p.naYin, 生肖: p.zodiac, 日主: p.dayGan + '(' + p.dayWuxing + ')', 配偶星: p.spouseStar, 桃花: p.taohua, 红鸾: p.hongluan, 天喜: p.tianxi, 紫微夫妻宫: zw.spouse }
-    };
-    $('single-result').innerHTML =
-      baziCard(p, s.name) +
-      '<div class="card"><h3>姻缘要点</h3>' + pts.map(function (pt) {
-        return '<div class="kv"><b>【' + pt.label + '】</b>' + pt.text + '</div>';
-      }).join('') + '</div>' +
-      ziweiCard(zw, s.name) +
-      '<div class="card"><h3>AI 姻缘解读 <button class="btn btn-ghost" id="btn-stop-single" style="float:right">停止</button></h3>' +
-        '<div class="llm-output" id="llm-single"></div><div class="status" id="st-single"></div></div>';
-    $('btn-stop-single').addEventListener('click', function () { AI.stop(); });
-    AI.ask(ctx, '请分析 ' + s.name + '（' + s.gender + '）的姻缘运势：从配偶星、日支配偶宫、桃花红鸾、紫微夫妻宫星曜几个维度解读 TA 的婚恋特质、容易遇到什么样的另一半、姻缘时机上有什么提示，最后给出 2-3 条务实的建议。',
-      $('llm-single'), $('st-single'));
+  function renderFull(name, data) {
+    const {base, pillars, elements, insights} = data;
+    const rows = Object.entries({
+      五行: p => p.wx, 天干十神: p => p.god, 藏干十神: p => p.hidden.join('<br>'),
+      十二长生: p => p.phase, 旬空: p => p.void, 神煞: p => p.stars.join('、') || '—'
+    }).map(([key, value]) => [key, ...pillars.map(value)]);
+    const bars = Object.entries(elements).map(([type, n]) =>
+      '<div class="element">' + type + '<meter min="0" max="8" value="' + n + '"></meter>' + n + '</div>').join('');
+    $('full-result').innerHTML = baziCard(base, name) +
+      card('四柱详表', table(['项目', ...pillars.map(p => p.label + ' · ' + p.gz)], rows) +
+        hint('神煞按年支、日支查桃花、驿马、华盖、将星。红鸾在' + base.hongluan + '，天喜在' + base.tianxi + '。')) +
+      card('五行分布', bars + hint('仅统计四柱八个明字，未按月令、藏干加权。数量不能直接判断旺衰或喜忌。')) +
+      card('个人解读', Object.entries(insights).map(([k, v]) => kv(k, v)).join('') +
+        hint('事业与财运统计天干及藏干中的十神出现次数，仅供自我观察。'));
+    AI.attach('full', data);
   }
+
+  function renderLuck(person, selected) {
+    const data = Engine.timeline(person, selected);
+    const {base, start, forward, decades, years, months} = data;
+    const buttons = years.map(v =>
+      '<button data-year="' + v.year + '" aria-pressed="' + (v.year === selected) + '">' +
+      v.year + (v.year === now.getFullYear() ? ' · 今年' : '') + '<strong>' + v.gz + '</strong>小运 ' +
+      v.minor + '<small>' + v.flags.join(' · ') + '</small></button>').join('');
+    const out = $('luck-result');
+    out.innerHTML = baziCard(base, person.name) +
+      card('大运 · ' + (forward ? '顺行' : '逆行'), kv('起运日', start) +
+        '<div class="periods">' + decades.map(v => '<div class="' + (v.selected ? 'selected' : '') +
+          '">' + v.start + ' – ' + v.end + '<strong>' + v.gz + '</strong></div>').join('') + '</div>' +
+        hint('按公历年份列示大运区间，交运年内并非全年都在新运。')) +
+      card('近年流年 · 点击切换', '<div class="years">' + buttons + '</div>' +
+        hint('红鸾、天喜与桃花可作社交提醒。遇合可多安排共同活动，遇冲、刑、害可提前沟通彼此预期。')) +
+      card(selected + ' 年 · 十二流月', '<div class="months">' + months.map(v =>
+        '<div>' + v.month + '　<b>' + v.gz + '</b><small>' + v.flags.join(' · ') + '</small></div>').join('') +
+        '</div>' + hint('按节令从寅月排至丑月，月名沿用排盘库，与公历月份不一一对应。'));
+    for (const btn of out.querySelectorAll('[data-year]')) {
+      btn.onclick = () => {
+        $('luck-year').value = btn.dataset.year;
+        $('btn-single').click();
+        out.querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
+      };
+    }
+    AI.attach('luck', data);
+  }
+
+  function renderZiwei(chart) {
+    const {palaces, scopes, natal, date, soul, body, time, hourKnown, fiveElements} = chart;
+    const changes = obj => tags(['禄', '权', '科', '忌'].map(t => obj[t] + '化' + t));
+    const out = $('ziwei-result');
+    out.innerHTML = card('紫微斗数 · ' + fiveElements, kv('本命', chart.birth + ' ' +
+      (hourKnown ? time : '时辰未知，暂按午时') + ' · 命主' + soul + ' · 身主' + body) +
+      kv('生年四化', changes(natal)) +
+      (scopes.length < 4 ? hint('所选日期超出部分运限范围，仅展示可用数据。') : '') +
+      table(['运限', '干支', '命宫所在本宫', '四化'], scopes.map(v => [v.name, v.gz, v.at || '—', changes(v.changes)])) +
+      hint('运限以 ' + date + ' 午时为准，紫微流年与八字换年口径可能不同。')) +
+      card('十二宫', '<label for="scope">运限叠宫</label><select id="scope">' +
+        scopes.map((s, i) => '<option value="' + i + '">' + s.name + '</option>').join('') +
+        '</select><div id="palaces"></div>');
+    const select = $('scope');
+    select.value = String(Math.max(0, scopes.findIndex(v => v.name === '流年')));
+    select.onchange = () => {
+      const scope = scopes[select.value];
+      $('palaces').innerHTML = palaces.map((p, i) =>
+        '<article class="palace"><h4>' + p.name + (p.body ? ' · 身宫' : '') + '<span>' + p.gz + '</span></h4>' +
+        hint(p.topic) + '<p>' + (p.major.join('、') || '无主星') + '</p>' +
+        (p.minor.length ? hint('辅星 ' + p.minor.join('、')) : '') +
+        hint('大限 ' + p.range.join('–') + ' 岁') + tags([scope.name + ' · ' + scope.names[i]]) +
+        '<details><summary>飞化与杂曜</summary>' +
+        kv('宫干飞化', p.flies.map(f => f.self ? '自化' + f.type : f.type + '入' + f.to).join('、')) +
+        kv('杂曜', p.other.join('、') || '无') + '</details></article>').join('');
+    };
+    select.onchange();
+    AI.attach('ziwei', chart);
+  }
+
+  const scene = $('scene');
+  for (const name of Object.keys(Almanac.scenes)) scene.add(new Option(name, name));
+  function updateTerms() {
+    $('terms').textContent = '宜含“' + Almanac.scenes[scene.value].join('”或“') +
+      '”，且忌不含相关条目或“诸事不宜”。领证借用嫁娶条目，需另查办事时间。';
+  }
+  updateTerms();
+  $('panel-calendar').oninput = () => { clear('calendar'); updateTerms(); };
+  $('btn-calendar').onclick = () => {
+    try {
+      const result = Almanac.search($('cal-date').value, scene.value, Number($('duration').value));
+      const out = $('calendar-result');
+      const initial = result.candidates.some(c => c.date === result.start) ? '' :
+        '<button data-date="' + result.start + '">查询日 · 未入选<strong>' + result.start + '</strong></button>';
+      const choices = result.candidates.map(c =>
+        '<button data-date="' + c.date + '">' + c.date + ' 周' + c.weekday +
+        '<strong>' + c.hits.join('、') + '</strong>冲' + c.clash + '</button>').join('');
+      out.innerHTML = card(result.scene + ' · ' + result.candidates.length + ' 个候选日',
+        hint(result.start + ' 至 ' + result.end + ' · 点击日期查看当日黄历') +
+        '<div class="choices">' + initial + choices + '</div>' + (choices ? '' : hint('本区间无符合条件的日期，可扩大天数或调整起点。'))) +
+        '<div id="day-view"></div>';
+      function choose(date) {
+        const day = Almanac.day(date);
+        for (const b of out.querySelectorAll('[data-date]')) b.setAttribute('aria-pressed', b.dataset.date === date);
+        $('day-view').innerHTML = card(date + ' · 星期' + day.weekday + ' · ' + day.gz + '日',
+          kv('农历', day.lunar + ' ' + day.term) + kv('值日', day.officer + '日 · ' + day.deity + ' · ' + day.path) +
+          kv('宜', day.yi.join('、')) + kv('忌', day.ji.join('、')) + kv('冲煞', day.clash) +
+          kv('方位', '喜神 ' + day.joy + '　财神 ' + day.fortune) +
+          kv('吉神', day.good.join('、')) + kv('凶煞', day.bad.join('、')) +
+          kv('吉时', tags(day.hours)) + hint('吉时按时辰天神吉凶列示，未针对具体事项或生肖再次筛选。'));
+        out.querySelector('.report')?.remove();
+        AI.attach('calendar', {筛选: result, 当前黄历: day});
+      }
+      for (const b of out.querySelectorAll('[data-date]')) b.onclick = () => choose(b.dataset.date);
+      choose(result.start);
+    } catch (e) { failure('calendar', e); }
+  };
 
   /* ---------- 自测钩子（?test=1） ---------- */
   window.__runSelfTest = function () {
@@ -186,6 +328,8 @@
         chart.natal.禄 === '天机' && chart.palaces.find(p => p.name === '田宅').flies[3].self &&
         chart.scopes.every(s => s.names.length === 12 && Object.keys(s.changes).length === 4) &&
         chart.scopes[1].gz === '乙巳' && chart.scopes[3].changes.忌 === '廉贞');
+      const beyond = Engine.ziwei({...person, y: 1900}, '2100-12-31');
+      check('limits', beyond.scopes.length === 3 && beyond.scopes.every(s => s.at && !s.gz.includes('jia')));
       const al = Almanac.day('1995-08-15');
       check('almanac', al.gz === '戊寅' && al.yi.includes('沐浴') && al.ji.includes('开市') &&
         al.hours.length === 7 && al.path === '黑道' && al.joy === '东南' && al.fortune === '正北');
@@ -195,6 +339,12 @@
       let invalid = false;
       try { Almanac.parse('2025-02-29'); } catch (_) { invalid = true; }
       check('leap', invalid && Almanac.parse('2024-02-29').next(1).toYmd() === '2024-03-01');
+      const modes = { match: '感情合婚', single: '感情合婚', full: '全盘解析', ziwei: '全盘解析', luck: '流年运势', calendar: '择吉参谋' };
+      check('prompts', Object.entries(modes).every(([key, mode]) => {
+        const [system, input] = AI.messages(key, {sample: key});
+        return system.content.includes(mode) && system.content.includes('禁止编造') &&
+          JSON.parse(input.content.split('\n')[1]).sample === key;
+      }));
       lines.push(ok ? 'MARK selftest=PASS' : 'MARK selftest=FAIL');
     } catch (e) {
       lines.push('MARK selftest=FAIL ' + e.message);

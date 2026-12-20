@@ -210,7 +210,8 @@ var Engine = (function () {
       if (z === base.hongluan) flags.push('红鸾');
       if (z === base.tianxi) flags.push('天喜');
       if (z === TAOHUA[base.dayZhi] || z === TAOHUA[base.yearZhi]) flags.push('桃花');
-      if (rel.key !== 'none') flags.push('与日支' + rel.label);
+      if (rel.key === 'sanhe') flags.push('与日支同属三合局');
+      else if (rel.key !== 'none') flags.push('与日支' + rel.label);
       return flags;
     }
     let months;
@@ -225,9 +226,10 @@ var Engine = (function () {
         if (period.getIndex() && year === period.getStartYear()) flags.unshift('交运年');
         years.push({ year, gz, minor: minor[index].getGanZhi(), flags });
         if (year === selected) {
-          months = item.getLiuYue().map(v => ({
-            month: v.getMonthInChinese() + '月', gz: v.getGanZhi(), flags: hint(v.getGanZhi())
-          }));
+          months = item.getLiuYue().map(v => {
+            const gz = v.getGanZhi();
+            return { month: v.getMonthInChinese() + '月', gz, flags: hint(gz) };
+          });
         }
       });
     }
