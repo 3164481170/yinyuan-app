@@ -183,12 +183,13 @@
       const person = readPerson('s');
       const {y, m, d, hour, gender, name} = person;
       if (current === 'single') {
-        const p = Engine.paipan(y, m, d, hour, gender);
+        const chart = Engine.fullChart(person);
+        const p = chart.base;
         const z = Engine.ziweiSpouse(y, m, d, hour, gender);
         const pts = Engine.singlePoints(p);
         $('single-result').innerHTML = baziCard(p, name) +
           card('姻缘要点', pts.map(v => kv(v.label, v.text)).join('')) + ziweiCard(z, name);
-        attachReport('single', {本人: p, 紫微夫妻宫: z.spouse, 姻缘要点: pts});
+        attachReport('single', {...chart, spouse: z.spouse});
       } else if (current === 'full') {
         renderFull(name, Engine.fullChart(person));
       } else if (current === 'luck') {
@@ -211,7 +212,7 @@
     $('full-result').innerHTML = baziCard(base, name) +
       card('四柱详表', table(['项目', ...pillars.map(p => p.label + ' · ' + p.gz)], rows) +
         hint('神煞按年支、日支查桃花、驿马、华盖、将星。红鸾在' + base.hongluan + '，天喜在' + base.tianxi + '。')) +
-      card('五行分布', plot('四柱五行明字数量柱状图') + '<div class="counts">' + counts + '</div>' + hint('仅统计四柱八个明字，未按月令、藏干加权。数量不能直接判断旺衰或喜忌。')) +
+      card('五行分布', plot('四柱五行明字数量柱状图') + '<div class="counts">' + counts + '</div>' + hint((base.hourKnown ? '统计四柱八个明字。' : '时辰未知，只统计年、月、日三柱六个明字。') + '未按月令、藏干加权，数量不能直接判断旺衰或喜忌。')) +
       card('个人解读', Object.entries(insights).map(([k, v]) => kv(k, v)).join('') +
         hint('事业与财运统计天干及藏干中的十神出现次数，仅供自我观察。'));
     Charts.mount('full', data);
@@ -591,7 +592,7 @@
       const cases = {
         match: ['感情合婚', {甲方:{...pA, 紫微夫妻宫:zw.spouse}, 乙方:{...pB, 紫微夫妻宫:zw.spouse},
           算法得分:{总分:sc.total, 评级:sc.grade, 明细:sc.items}}],
-        single: ['感情合婚', {本人:pA, 紫微夫妻宫:zw.spouse, 姻缘要点:Engine.singlePoints(pA)}],
+        single: ['单人姻缘', {...full, spouse:zw.spouse}],
         full: ['全盘解析', noHour], luck: ['流年运势', cycle], ziwei: ['全盘解析', chart],
         calendar: ['择吉参谋', {筛选:dates, 当前黄历:al}],
         divination: ['一事一测', {question:'如何安排学习？', ...timeCast}]
@@ -603,7 +604,7 @@
         return system.content.includes(mode) && system.content.includes('禁止编造') &&
           !/hourKnown|trend|JSON|true|false|undefined|null|"[a-zA-Z]+":/.test(system.content + input.content);
       }));
-      check('reader_context', payloads.full.本人.出生时辰.includes('午时') && payloads.full.四柱详表.length === 4 &&
+      check('reader_context', payloads.full.本人.出生时辰.includes('未知') && payloads.full.四柱详表.length === 3 &&
         !/流年|合冲分|大运|四化|评分/.test(JSON.stringify(AI.messages('full', noHour))) &&
         payloads.match.合婚评分.总分 === sc.total && payloads.luck.流年[3].与日支的合冲分.合计 === cycle.years[3].trend.total &&
         payloads.ziwei.十二宫.length === 12 && payloads.divination.本卦.卦名 === '剥' &&
@@ -612,6 +613,26 @@
         '- JSON 未提供大运、流年或 trend 字段。\n## 工作习惯\n先把分工说清楚。';
       check('reader_output', AI.readerText(echoed) === '## 工作习惯\n先把分工说清楚。' &&
         !AI.readerText('hourKn', false) && AI.readerText('今天先确认时间。trend 字段缺失。') === '今天先确认时间。');
+      // 癸卯日、月干己。暂排的戊午时会额外带入配偶星和咸池桃花。
+      const readingBirth = {y:2001, m:12, d:6, hour:-1, gender:'女'};
+      const readingSample = Engine.fullChart(readingBirth);
+      const personalInput = mode => JSON.parse(AI.messages(mode, readingSample)[1].content.split('\n')[1]);
+      const singleData = personalInput('single'), fullData = personalInput('full');
+      const links = singleData.姻缘要点;
+      check('known_pillars', readingSample.base.gz.time === '戊午' && readingSample.base.taohua.includes('午') &&
+        !singleData.紫微夫妻宫 && !links.桃花.length && links.配偶星.位置.join() === '月干·己' &&
+        links.日主与日支 === '水生木' && Object.values(fullData.五行明字数量).join() === '1,1,1,1,2' &&
+        fullData.月干与日主.includes('土克水') && fullData.藏干与月干[0].includes('木克土') &&
+        payloads.single.紫微夫妻宫.主星[0] === '天相(得)' && payloads.single.四柱详表.length === 4);
+      const readingText = '日柱癸卯，月柱己亥。己土克癸水，月干己是七杀，日支卯藏乙为食神。';
+      const romance = '癸卯日的日支卯为配偶宫，癸水生卯木。配偶星取土，月干己属土。已知地支未见桃花。';
+      check('grounded', AI.grounded('full', fullData, readingText) && AI.grounded('single', singleData, romance) &&
+        !AI.grounded('full', fullData, '日柱癸卯，先看气氛再开口。月干己为七杀，适合列清单。日支卯藏乙食神，花钱时要留意。') &&
+        !AI.grounded('single', singleData, '你容易先照顾对方，对方没接住时会失望。') &&
+        !AI.grounded('full', fullData, readingText + '年柱为甲子。') &&
+        !AI.grounded('single', singleData, romance + '时干戊也是配偶星。') &&
+        !AI.grounded('full', payloads.full, readingText) &&
+        AI.localReading('full', fullData).includes('食神') && AI.localReading('single', singleData).includes('月干己（七杀）'));
       const numbered = Divination.byNumbers(1,1,1);
       check('divination', timeCast.original.name === '剥' && timeCast.mutual.name === '坤' &&
         timeCast.line === 2 && timeCast.changed.name === '蒙' && numbered.original.name === '乾' &&

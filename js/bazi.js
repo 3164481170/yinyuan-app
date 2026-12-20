@@ -138,16 +138,48 @@ var Engine = (function () {
   }
 
   /* ---------- 单人姻缘要点 ---------- */
+  // 保留原始排盘用于合婚。个人解读不把午时代算的命中项当成出生事实。
+  function elementLink(a, b) {
+    return {
+      '我生对方': a + '生' + b, '对方生我': b + '生' + a,
+      '我克对方': a + '克' + b, '对方克我': b + '克' + a, '比和': '同属' + a
+    }[wuxingRelation(a, b)];
+  }
+
+  function relationshipFacts(p) {
+    const {dayWuxing: a, dayZhi: z, spouseStar: star} = p;
+    const b = ZHI_WUXING[z];
+    const themes = {
+      '我生对方':'日主生配偶宫，传统上侧重看自己如何投入关系',
+      '对方生我':'配偶宫生日主，传统上侧重看从关系中得到的支持',
+      '我克对方':'日主克配偶宫，传统上侧重看自己如何影响相处节奏',
+      '对方克我':'配偶宫克日主，传统上侧重看关系中的责任与约束',
+      '比和':'日主与配偶宫同气，传统上侧重看彼此的相似之处'
+    };
+    const branches = [p.yearZhi, p.gz.month[1], z];
+    if (p.hourKnown) branches.push(p.gz.time[1]);
+    return {
+      日支五行: b, 日主与日支: elementLink(a, b), 配偶宫取象: themes[wuxingRelation(a,b)],
+      配偶星: {
+        取法: p.gender === '男' ? '日主所克的五行为财星' : '克日主的五行为官杀',
+        五行: star.wx, 位置: star.hits.filter(hit => p.hourKnown || !hit.startsWith('时'))
+      },
+      桃花: p.taohua.filter(t => branches.includes(t)),
+      红鸾: p.hongluan, 天喜: p.tianxi
+    };
+  }
+
   function singlePoints(p) {
-    var pts = [];
-    var genderTxt = p.gender === '男' ? '财星（妻星）' : '官星（夫星）';
-    pts.push({ label: '配偶星', text: genderTxt + '为「' + p.spouseStar.wx + '」，命中 ' + (p.spouseStar.hits.length ? p.spouseStar.hits.join('、') : '未见于天干地支') });
-    var rel = wuxingRelation(p.dayWuxing, ZHI_WUXING[p.dayZhi]);
-    var relTxt = { '我生对方': '日主生配偶宫，对另一半体贴付出', '对方生我': '配偶宫生日主，易得另一半滋养', '比和': '与日主同气，性情相近', '我克对方': '日主克配偶宫，在关系中偏主导', '对方克我': '配偶宫克日主，受另一半影响较深' }[rel] || '';
-    pts.push({ label: '日支配偶宫', text: '日支「' + p.dayZhi + '」（' + ZHI_WUXING[p.dayZhi] + '）为配偶宫，' + relTxt });
-    pts.push({ label: '桃花', text: p.taohua.length ? '命中带咸池桃花（' + p.taohua.join('、') + '），异性缘旺' : '四柱未见明显咸池桃花' });
-    pts.push({ label: '红鸾天喜', text: '红鸾在' + p.hongluan + '、天喜在' + p.tianxi + '，流年逢之多主婚恋喜事' });
-    return pts;
+    const facts = relationshipFacts(p);
+    const star = facts.配偶星;
+    return [
+      {label:'配偶星', text:star.取法 + '，本盘取' + star.五行 + '。' +
+        (star.位置.join('、') || '按本页查法，已知位置未见明字')},
+      {label:'日支配偶宫', text:'日支「' + p.dayZhi + '」属' + facts.日支五行 +
+        '，和日主' + p.dayGan + p.dayWuxing + '的关系为' + facts.日主与日支 + '。'},
+      {label:'桃花', text:facts.桃花.length ? '咸池桃花见' + facts.桃花.join('、') : '已知地支未见咸池桃花'},
+      {label:'红鸾天喜', text:'依年支' + p.yearZhi + '查得红鸾在' + p.hongluan + '、天喜在' + p.tianxi + '。'}
+    ];
   }
 
   // 以年支或日支所属三合局查其余地支。顺序与 SANHE_SETS 保持一致。
@@ -157,16 +189,22 @@ var Engine = (function () {
     return Object.keys(rules).filter(key => groups.some(i => rules[key][i] === branch));
   }
 
+  // 十神名称直接来自 lunar，只补充对照日主时的五行与阴阳关系。
+  function stemLink(day, stem) {
+    const polarity = g => '甲丙戊庚壬'.includes(g) ? '阳' : '阴';
+    const a = GAN_WUXING[day], b = GAN_WUXING[stem];
+    return day + '为' + polarity(day) + a + '，' + stem + '为' + polarity(stem) + b +
+      '，' + elementLink(a, b) + '，' + (polarity(day) === polarity(stem) ? '阴阳相同' : '阴阳相异');
+  }
+
   function fullChart(person) {
     const { y, m, d, hour, gender } = person;
     const base = paipan(y, m, d, hour, gender);
     const ec = Solar.fromYmdHms(y, m, d, hour < 0 ? 12 : hour, 0, 0).getLunar().getEightChar();
-    const elements = { 木: 0, 火: 0, 土: 0, 金: 0, 水: 0 };
     const pillars = ['Year', 'Month', 'Day', 'Time'].map((part, i) => {
       const read = field => ec['get' + part + field]();
       const gz = read('');
       const wx = read('WuXing');
-      for (const type of wx) elements[type]++;
       const hiddenGods = read('ShiShenZhi');
       return {
         label: '年月日时'[i] + '柱', gz, wx, god: read('ShiShenGan'),
@@ -175,7 +213,10 @@ var Engine = (function () {
         stars: stars(base.yearZhi, base.dayZhi, gz[1])
       };
     });
-    const gods = pillars.flatMap(p => [p.god, ...p.hidden.map(s => s.split('·')[1])]);
+    const known = base.hourKnown ? pillars : pillars.slice(0, 3);
+    const elements = { 木: 0, 火: 0, 土: 0, 金: 0, 水: 0 };
+    for (const p of known) for (const type of p.wx) elements[type]++;
+    const gods = known.flatMap(p => [p.god, ...p.hidden.map(s => s.split('·')[1])]);
     const hits = pattern => gods.filter(s => pattern.test(s)).length;
     const office = hits(/正官|七杀/), output = hits(/食神|伤官/), wealth = hits(/正财|偏财/);
     const traits = {木:'生长与规划', 火:'热情与表达', 土:'稳定与承诺', 金:'原则与决断', 水:'观察与应变'};
@@ -241,7 +282,7 @@ var Engine = (function () {
   }
 
   return {
-    fullChart, timeline,
+    fullChart, timeline, stemLink, elementLink, relationshipFacts,
     paipan: paipan, matchScore: matchScore, singlePoints: singlePoints,
     zhiRelation: zhiRelation, wuxingRelation: wuxingRelation,
     GAN_WUXING: GAN_WUXING, ZHI_WUXING: ZHI_WUXING
