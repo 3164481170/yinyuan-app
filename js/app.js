@@ -586,13 +586,32 @@
       let invalid = false;
       try { Almanac.parse('2025-02-29'); } catch (_) { invalid = true; }
       check('leap', invalid && Almanac.parse('2024-02-29').next(1).toYmd() === '2024-03-01');
-      const modes = { match: '感情合婚', single: '感情合婚', full: '全盘解析', ziwei: '全盘解析', luck: '流年运势', calendar: '择吉参谋', divination: '一事一测' };
-      check('prompts', Object.entries(modes).every(([key, mode]) => {
-        const [system, input] = AI.messages(key, {sample: key});
-        return system.content.includes(mode) && system.content.includes('禁止编造') &&
-          JSON.parse(input.content.split('\n')[1]).sample === key;
-      }));
       const timeCast = Divination.byTime(2024,2,10,0);
+      const noHour = Engine.fullChart({...person, hour:-1});
+      const cases = {
+        match: ['感情合婚', {甲方:{...pA, 紫微夫妻宫:zw.spouse}, 乙方:{...pB, 紫微夫妻宫:zw.spouse},
+          算法得分:{总分:sc.total, 评级:sc.grade, 明细:sc.items}}],
+        single: ['感情合婚', {本人:pA, 紫微夫妻宫:zw.spouse, 姻缘要点:Engine.singlePoints(pA)}],
+        full: ['全盘解析', noHour], luck: ['流年运势', cycle], ziwei: ['全盘解析', chart],
+        calendar: ['择吉参谋', {筛选:dates, 当前黄历:al}],
+        divination: ['一事一测', {question:'如何安排学习？', ...timeCast}]
+      };
+      const payloads = {};
+      check('prompts', Object.entries(cases).every(([key, [mode, data]]) => {
+        const [system, input] = AI.messages(key, data);
+        payloads[key] = JSON.parse(input.content.split('\n')[1]);
+        return system.content.includes(mode) && system.content.includes('禁止编造') &&
+          !/hourKnown|trend|JSON|true|false|undefined|null|"[a-zA-Z]+":/.test(system.content + input.content);
+      }));
+      check('reader_context', payloads.full.本人.出生时辰.includes('午时') && payloads.full.四柱详表.length === 4 &&
+        !/流年|合冲分|大运|四化|评分/.test(JSON.stringify(AI.messages('full', noHour))) &&
+        payloads.match.合婚评分.总分 === sc.total && payloads.luck.流年[3].与日支的合冲分.合计 === cycle.years[3].trend.total &&
+        payloads.ziwei.十二宫.length === 12 && payloads.divination.本卦.卦名 === '剥' &&
+        !AI.hourNote('full', full) && AI.hourNote('match', {甲方:pA, 乙方:noHour.base}).startsWith('乙方'));
+      const echoed = '## 一、数据边界与说明\n- 严格依据排盘 JSON。\n- **hourKnown 为 false**，时柱暂代。\n' +
+        '- JSON 未提供大运、流年或 trend 字段。\n## 工作习惯\n先把分工说清楚。';
+      check('reader_output', AI.readerText(echoed) === '## 工作习惯\n先把分工说清楚。' &&
+        !AI.readerText('hourKn', false) && AI.readerText('今天先确认时间。trend 字段缺失。') === '今天先确认时间。');
       const numbered = Divination.byNumbers(1,1,1);
       check('divination', timeCast.original.name === '剥' && timeCast.mutual.name === '坤' &&
         timeCast.line === 2 && timeCast.changed.name === '蒙' && numbered.original.name === '乾' &&

@@ -169,7 +169,7 @@ label { font-size: 13px; margin-bottom: 5px; }
 .counts { text-align: center; font-size: 14px; color: var(--accent); margin: 8px 0; }
 .report button { margin: 0 3px 6px 0; letter-spacing: 1px; padding: 7px 14px; }
 .report button[hidden] { display: none; }
-.llm-output { font-size: 15px; line-height: 1.85; overflow-wrap: anywhere; }
+.llm-output { font-size: 16px; max-width: 42em; margin-inline: auto; line-height: 1.85; overflow-wrap: anywhere; }
 .llm-output:not(:empty) { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; }
 .llm-output.plain, .llm-output pre { white-space: pre-wrap; }
 .llm-output :is(h1,h2,h3,h4,h5,h6) {
@@ -179,8 +179,10 @@ label { font-size: 13px; margin-bottom: 5px; }
 .llm-output h1 { font-size: 23px; }
 .llm-output h2 { font-size: 20px; }
 .llm-output :is(ul,ol) { padding-left: 1.5em; margin: 8px 0; }
-.llm-output :is(p,li) { margin: 6px 0; }
-.llm-output strong { color: var(--accent); background: var(--accent-soft); padding: 1px 3px; border-radius: 3px; }
+.llm-output .reading-note { font-size: 13px; line-height: 1.65; color: var(--ink-soft); margin: 6px 0 16px; }
+.llm-output p { margin: 12px 0; }
+.llm-output li { margin: 6px 0; }
+.llm-output strong { color: var(--accent); font-weight: 700; }
 .llm-output :is(blockquote,pre) { margin: 12px 0; background: var(--bg); padding: 10px 16px; border-left: 3px solid var(--gold); }
 .llm-output table { border-collapse: collapse; margin: 14px 0; width: 100%; font-size: 14px; table-layout: fixed; }
 .llm-output :is(th,td) { text-align: left; border: 1px solid var(--line); padding: 6px 9px; }
