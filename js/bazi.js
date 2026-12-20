@@ -224,7 +224,11 @@ var Engine = (function () {
         const gz = item.getGanZhi();
         const flags = hint(gz);
         if (period.getIndex() && year === period.getStartYear()) flags.unshift('交运年');
-        years.push({ year, gz, minor: minor[index].getGanZhi(), flags });
+        // 以日支为参照，沿用 zhiRelation 的 -1、0、+1 规则，起运前大运项为 0。
+        const annual = zhiRelation(base.dayZhi, gz[1]).score;
+        const decade = period.getIndex() ? zhiRelation(base.dayZhi, period.getGanZhi()[1]).score : 0;
+        years.push({ year, gz, minor: minor[index].getGanZhi(), flags,
+          trend: {annual, decade, total: annual + decade} });
         if (year === selected) {
           months = item.getLiuYue().map(v => {
             const gz = v.getGanZhi();

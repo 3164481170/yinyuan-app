@@ -44,15 +44,26 @@
     };
   }
   function clear(module) {
+    Charts.destroy(module);
     AI.stop(module);
     $(module + '-result').replaceChildren();
   }
-  $('panel-match').oninput = () => clear('match');
+  // 刷新可见模块，避免切换页签后把旧输入的延时任务送进另一个页面。
+  let redraw;
+  function refresh(module) {
+    clearTimeout(redraw);
+    if (!['match', 'full', 'luck'].includes(module)) return;
+    redraw = setTimeout(() => {
+      if (current === module) $(module === 'match' ? 'btn-match' : 'btn-single').click();
+    }, 200);
+  }
+  $('panel-match').oninput = () => { clear('match'); refresh('match'); };
   $('panel-single').oninput = event => {
     if (event.target.id === 'scope') return;
     if (event.target.id === 'luck-year') clear('luck');
     else if (event.target.id === 'transit-date') clear('ziwei');
     else Object.keys(personal).forEach(clear);
+    refresh(current);
   };
 
   function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
@@ -85,6 +96,8 @@
 
   /* ---------- 合婚 ---------- */
   $('btn-match').addEventListener('click', function () {
+    clearTimeout(redraw);
+    clear('match');
     var out = $('match-result');
     try {
       var a = readPerson('m-a'), b = readPerson('m-b');
@@ -117,6 +130,8 @@
         '<div class="score-label" style="color:' + color + '">' + score.grade + '</div>' +
         '<div class="score-bar"><i style="width:0%"></i></div>' +
       '</div>' +
+      card('合婚维度', plot('生肖、日干、日支、纳音和桃花加减分雷达图') +
+        hint('金色圈为 0 分，圈内为减分。日干合计日主五行与日干五合，桃花合计双方互见。基础分 50 另计。')) +
       '<div class="card"><h3>合婚明细</h3><table class="detail"><tr><th>项目</th><th>说明</th><th>加减</th></tr>' + rows + '</table>' +
         '<div class="hint">基础分 50，按传统合婚规则加减。评分基于公开的干支合冲规则，确定性计算、可复现。</div></div>' +
       baziCard(pA, a.name) + baziCard(pB, b.name) +
@@ -125,9 +140,17 @@
       var bar = document.querySelector('#match-result .score-bar i');
       if (bar) bar.style.width = score.total + '%';
     });
-    AI.attach('match', ctx);
+    Charts.mount('match', score);
+    attachReport('match', ctx);
   }
 
+  function attachReport(module, data) {
+    AI.attach(module, data);
+    ReportImage.attach(module);
+  }
+  function plot(label) {
+    return '<div class="plot"><canvas role="img" aria-label="' + label + '"></canvas></div>';
+  }
   const card = (title, html) => '<section class="card"><h3>' + title + '</h3>' + html + '</section>';
   const hint = text => '<div class="hint">' + text + '</div>';
   const kv = (key, value) => '<div class="kv"><b>' + key + '　</b>' + value + '</div>';
@@ -143,6 +166,8 @@
     $(module + '-result').innerHTML = card('请检查输入', esc(error.message));
   }
   $('btn-single').onclick = () => {
+    clearTimeout(redraw);
+    clear(current);
     try {
       const person = readPerson('s');
       const {y, m, d, hour, gender, name} = person;
@@ -152,7 +177,7 @@
         const pts = Engine.singlePoints(p);
         $('single-result').innerHTML = baziCard(p, name) +
           card('姻缘要点', pts.map(v => kv(v.label, v.text)).join('')) + ziweiCard(z, name);
-        AI.attach('single', {本人: p, 紫微夫妻宫: z.spouse, 姻缘要点: pts});
+        attachReport('single', {本人: p, 紫微夫妻宫: z.spouse, 姻缘要点: pts});
       } else if (current === 'full') {
         renderFull(name, Engine.fullChart(person));
       } else if (current === 'luck') {
@@ -171,15 +196,15 @@
       五行: p => p.wx, 天干十神: p => p.god, 藏干十神: p => p.hidden.join('<br>'),
       十二长生: p => p.phase, 旬空: p => p.void, 神煞: p => p.stars.join('、') || '—'
     }).map(([key, value]) => [key, ...pillars.map(value)]);
-    const bars = Object.entries(elements).map(([type, n]) =>
-      '<div class="element">' + type + '<meter min="0" max="8" value="' + n + '"></meter>' + n + '</div>').join('');
+    const counts = Object.entries(elements).map(([type, n]) => type + ' ' + n).join('　');
     $('full-result').innerHTML = baziCard(base, name) +
       card('四柱详表', table(['项目', ...pillars.map(p => p.label + ' · ' + p.gz)], rows) +
         hint('神煞按年支、日支查桃花、驿马、华盖、将星。红鸾在' + base.hongluan + '，天喜在' + base.tianxi + '。')) +
-      card('五行分布', bars + hint('仅统计四柱八个明字，未按月令、藏干加权。数量不能直接判断旺衰或喜忌。')) +
+      card('五行分布', plot('四柱五行明字数量柱状图') + '<div class="counts">' + counts + '</div>' + hint('仅统计四柱八个明字，未按月令、藏干加权。数量不能直接判断旺衰或喜忌。')) +
       card('个人解读', Object.entries(insights).map(([k, v]) => kv(k, v)).join('') +
         hint('事业与财运统计天干及藏干中的十神出现次数，仅供自我观察。'));
-    AI.attach('full', data);
+    Charts.mount('full', data);
+    attachReport('full', data);
   }
 
   function renderLuck(person, selected) {
@@ -195,6 +220,8 @@
         '<div class="periods">' + decades.map(v => '<div class="' + (v.selected ? 'selected' : '') +
           '">' + v.start + ' – ' + v.end + '<strong>' + v.gz + '</strong></div>').join('') + '</div>' +
         hint('按公历年份列示大运区间，交运年内并非全年都在新运。')) +
+      card('流年与大运 · 合冲趋势', plot('以日支为参照的流年和大运合冲合计折线图') +
+        hint('红点为所选年。流年支和大运支分别与日支比较，六合或同属三合局各 +1，冲、刑、害各 −1，其他及起运前的大运项为 0。合计只描述合冲关系，不代表吉凶概率。')) +
       card('近年流年 · 点击切换', '<div class="years">' + buttons + '</div>' +
         hint('红鸾、天喜与桃花可作社交提醒。遇合可多安排共同活动，遇冲、刑、害可提前沟通彼此预期。')) +
       card(selected + ' 年 · 十二流月', '<div class="months">' + months.map(v =>
@@ -207,7 +234,8 @@
         out.querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
       };
     }
-    AI.attach('luck', data);
+    Charts.mount('luck', data);
+    attachReport('luck', data);
   }
 
   function renderZiwei(chart) {
@@ -237,7 +265,7 @@
         kv('杂曜', p.other.join('、') || '无') + '</details></article>').join('');
     };
     select.onchange();
-    AI.attach('ziwei', chart);
+    attachReport('ziwei', chart);
   }
 
   const scene = $('scene');
@@ -271,7 +299,7 @@
           kv('吉神', day.good.join('、')) + kv('凶煞', day.bad.join('、')) +
           kv('吉时', tags(day.hours)) + hint('吉时按时辰天神吉凶列示，未针对具体事项或生肖再次筛选。'));
         out.querySelector('.report')?.remove();
-        AI.attach('calendar', {筛选: result, 当前黄历: day});
+        attachReport('calendar', {筛选: result, 当前黄历: day});
       }
       for (const b of out.querySelectorAll('[data-date]')) b.onclick = () => choose(b.dataset.date);
       choose(result.start);
@@ -345,6 +373,45 @@
         return system.content.includes(mode) && system.content.includes('禁止编造') &&
           JSON.parse(input.content.split('\n')[1]).sample === key;
       }));
+      const report = document.createElement('div');
+      const markdown = '# 解读\n\n- **重点**\n\n|五行|明字|\n|---|---|\n|木|3|\n\n' +
+        '[外链](https://example.invalid) ![图](x) <img src=x onerror="alert(1)">';
+      AI.render(report, markdown);
+      check('markdown', report.querySelector('h1') && report.querySelector('li strong') &&
+        report.querySelector('tbody td')?.textContent === '木' && !report.querySelector('img,a,[onerror]'));
+      AI.render(report, markdown, true);
+      check('plain', report.textContent === markdown && !report.children.length);
+
+      const axes = Charts.dimensions(sc);
+      check('radar', Object.keys(axes).length === 5 &&
+        Object.values(axes).reduce((sum, n) => sum + n, 50) === sc.total &&
+        Charts.dimensions({items: [{cat: '桃花互见', score: 6}, {cat: '桃花互见', score: 6}]}).桃花 === 12);
+      check('trend', cycle.years[3].trend.annual === -1 && cycle.years[3].trend.decade === 1 &&
+        cycle.years[3].trend.total === 0 && cycle.years.every(v => Math.abs(v.trend.total) <= 2));
+      // 使用独立画布，不改动访客的表单、结果和当前页签。
+      const fixture = document.createElement('div');
+      for (const [key, sample, kind] of [['match', sc, 'radar'], ['full', full, 'bar'], ['luck', cycle, 'line']]) {
+        const canvas = document.createElement('canvas');
+        fixture.replaceChildren(canvas);
+        canvas.width = 320;
+        canvas.height = 260;
+        const config = Charts.config(key, sample);
+        config.options.responsive = false;
+        const instance = new Chart(canvas, config);
+        try {
+          check('chart_' + key, instance.config.type === kind &&
+            instance.data.datasets[0].data.every(Number.isFinite) &&
+            (key !== 'full' || instance.data.datasets[0].data.join() === '3,0,3,1,1') &&
+            canvas.toDataURL().length > 3000);
+          if (key === 'full') {
+            ReportImage.attach(key, fixture);
+            const sheet = ReportImage.snapshot(key, fixture);
+            check('png', typeof window.html2canvas === 'function' && fixture.querySelector('.export-tools button') &&
+              sheet.querySelector('img')?.src.startsWith('data:image/png') &&
+              !sheet.querySelector('input,select,button,.status,.export-tools'));
+          }
+        } finally { instance.destroy(); }
+      }
       lines.push(ok ? 'MARK selftest=PASS' : 'MARK selftest=FAIL');
     } catch (e) {
       lines.push('MARK selftest=FAIL ' + e.message);
