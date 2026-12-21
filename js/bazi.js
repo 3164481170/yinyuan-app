@@ -197,6 +197,30 @@ var Engine = (function () {
       '，' + elementLink(a, b) + '，' + (polarity(day) === polarity(stem) ? '阴阳相同' : '阴阳相异');
   }
 
+  // 保留每次出现的位置。月、日两柱即使同支也分别计入，次数不代表旺衰。
+  function chartSummary(rows) {
+    const gods = {}, symbols = {}, links = [];
+    const record = (group, key, where) => (group[key] ||= []).push(where);
+    const day = rows[2].gz[1];
+    for (const row of rows) {
+      const place = row.label[0], branch = row.gz[1];
+      if (row.label !== '日柱') record(gods, row.god, place + '干' + row.gz[0]);
+      for (const item of row.hidden) {
+        const [stem, god] = item.split('·');
+        record(gods, god, place + '支' + branch + '藏' + stem);
+      }
+      for (const star of row.stars) record(symbols, star, row.label);
+      if (row.label === '日柱') continue;
+      const rel = zhiRelation(day, branch);
+      if (rel.key === 'none') continue;
+      const title = rel.key === 'sanhe' ? '同属三合局' : rel.label;
+      links.push('日支' + day + '与' + place + '支' + branch + (rel.key === 'same' ? '相同' : title));
+    }
+    const n = name => gods[name]?.length || 0;
+    const counts = {官杀:n('正官') + n('七杀'), 食伤:n('食神') + n('伤官'), 财星:n('正财') + n('偏财')};
+    return {十神位置:gods, 十神计数:counts, 神煞位置:symbols, 日支关系:links};
+  }
+
   function fullChart(person) {
     const { y, m, d, hour, gender } = person;
     const base = paipan(y, m, d, hour, gender);
@@ -216,9 +240,8 @@ var Engine = (function () {
     const known = base.hourKnown ? pillars : pillars.slice(0, 3);
     const elements = { 木: 0, 火: 0, 土: 0, 金: 0, 水: 0 };
     for (const p of known) for (const type of p.wx) elements[type]++;
-    const gods = known.flatMap(p => [p.god, ...p.hidden.map(s => s.split('·')[1])]);
-    const hits = pattern => gods.filter(s => pattern.test(s)).length;
-    const office = hits(/正官|七杀/), output = hits(/食神|伤官/), wealth = hits(/正财|偏财/);
+    const summary = chartSummary(known);
+    const {官杀:office, 食伤:output, 财星:wealth} = summary.十神计数;
     const traits = {木:'生长与规划', 火:'热情与表达', 土:'稳定与承诺', 金:'原则与决断', 水:'观察与应变'};
     const insights = {
       性格: base.dayGan + '日主属' + base.dayWuxing + '，传统意象侧重' + traits[base.dayWuxing] + '。可对照自己面对变化时的习惯。',
@@ -227,7 +250,7 @@ var Engine = (function () {
           office < output ? '可从表达与创作入手，用具体作品展示能力。' : '可兼顾自主探索与团队协作，定期回顾目标。'),
       财运: '正偏财共 ' + wealth + ' 处。' + (wealth ? '可梳理收支来源，分开日常开销与长期储蓄。' : '财星未显不代表收入低，适合从记录实际现金流开始。')
     };
-    return { base, pillars, elements, insights };
+    return { base, pillars, elements, insights, summary };
   }
 
   function timeline(person, selected) {

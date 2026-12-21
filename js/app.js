@@ -624,7 +624,13 @@
         links.日主与日支 === '水生木' && Object.values(fullData.五行明字数量).join() === '1,1,1,1,2' &&
         fullData.月干与日主.includes('土克水') && fullData.藏干与月干[0].includes('木克土') &&
         payloads.single.紫微夫妻宫.主星[0] === '天相(得)' && payloads.single.四柱详表.length === 4);
-      const readingText = '日柱癸卯，月柱己亥。己土克癸水，月干己是七杀，日支卯藏乙为食神。';
+      const readingText = '日柱癸卯。性格里有食神的表达欲，也有七杀带来的挑战意识。事业方向可以结合创作和交付。财运看财星，感情看日支，五行看明字。';
+      const overview = AI.localReading('full', fullData);
+      check('portrait', fullData.盘面要点.十神位置.食神.includes('日支卯藏乙') &&
+        fullData.盘面要点.十神计数.财星 === 1 && fullData.盘面要点.十神计数.食伤 === 2 &&
+        ['性格','事业方向','财运','感情','五行参考','小结'].every(title =>
+          AI.messages('full',readingSample)[0].content.includes(title) && overview.includes('### ' + title)) &&
+        !AI.grounded('full', fullData, readingText + '时柱带桃花。'));
       const romance = '癸卯日的日支卯为配偶宫，癸水生卯木。配偶星取土，月干己属土。已知地支未见桃花。';
       check('grounded', AI.grounded('full', fullData, readingText) && AI.grounded('single', singleData, romance) &&
         !AI.grounded('full', fullData, '日柱癸卯，先看气氛再开口。月干己为七杀，适合列清单。日支卯藏乙食神，花钱时要留意。') &&
