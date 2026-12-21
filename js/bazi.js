@@ -9,7 +9,8 @@ var Engine = (function () {
   var ZHI_CHONG = { '子':'午','午':'子','丑':'未','未':'丑','寅':'申','申':'寅','卯':'酉','酉':'卯','辰':'戌','戌':'辰','巳':'亥','亥':'巳' };
   var ZHI_HAI = { '子':'未','未':'子','丑':'午','午':'丑','寅':'巳','巳':'寅','卯':'辰','辰':'卯','申':'亥','亥':'申','酉':'戌','戌':'酉' };
   var SANHE_SETS = [ ['申','子','辰'], ['亥','卯','未'], ['寅','午','戌'], ['巳','酉','丑'] ];
-  var XING_PAIRS = [ ['子','卯'], ['卯','子'] ];
+  const XING_GROUPS = ['子卯','寅巳申','丑戌未'];
+  const ZHI_PO = {子:'酉',酉:'子',丑:'辰',辰:'丑',寅:'亥',亥:'寅',卯:'午',午:'卯',巳:'申',申:'巳',未:'戌',戌:'未'};
   var ZHI_ORDER = '子丑寅卯辰巳午未申酉戌亥';
   // 桃花（咸池）：申子辰见酉、寅午戌见卯、巳酉丑见午、亥卯未见子
   var TAOHUA = { '申':'酉','子':'酉','辰':'酉','寅':'卯','午':'卯','戌':'卯','巳':'午','酉':'午','丑':'午','亥':'子','卯':'子','未':'子' };
@@ -19,15 +20,78 @@ var Engine = (function () {
   function sameSet(a, b) {
     return SANHE_SETS.some(function (s) { return s.indexOf(a) > -1 && s.indexOf(b) > -1; });
   }
-  // 地支关系描述（六合/三合/六冲/相刑/相害/相同/无）
+  // 刑按两支相见即可论，双向判断。六合与破、刑与冲害等可以同时成立。
+  function branchRelations(a, b) {
+    if (zhiIdx(a) < 0 || zhiIdx(b) < 0 || a.length !== 1 || b.length !== 1) throw new Error('地支无效');
+    const keys = [];
+    if (a === b) keys.push('same');
+    if (ZHI_CHONG[a] === b) keys.push('chong');
+    if (a === b ? '辰午酉亥'.includes(a) : XING_GROUPS.some(group => group.includes(a) && group.includes(b))) keys.push('xing');
+    if (ZHI_HAI[a] === b) keys.push('hai');
+    if (ZHI_PO[a] === b) keys.push('po');
+    if (ZHI_LIUHE[a] === b) keys.push('liuhe');
+    if (a !== b && sameSet(a, b)) keys.push('sanhe');
+    return keys;
+  }
+
+  const RELATIONS = {
+    same:['相同',0], chong:['六冲',-1], xing:['相刑',-1], hai:['相害',-1],
+    po:['相破',0], liuhe:['六合',1], sanhe:['三合',1], none:['无特殊',0]
+  };
+  // 旧合婚及趋势只取一项，刑仅计子卯，保持原有计分口径。
   function zhiRelation(a, b) {
-    if (a === b) return { key: 'same', label: '相同', score: 0 };
-    if (ZHI_LIUHE[a] === b) return { key: 'liuhe', label: '六合', score: 1 };
-    if (sameSet(a, b)) return { key: 'sanhe', label: '三合', score: 1 };
-    if (ZHI_CHONG[a] === b) return { key: 'chong', label: '六冲', score: -1 };
-    if (XING_PAIRS.some(function (p) { return p[0] === a && p[1] === b; })) return { key: 'xing', label: '相刑', score: -1 };
-    if (ZHI_HAI[a] === b) return { key: 'hai', label: '相害', score: -1 };
-    return { key: 'none', label: '无特殊', score: 0 };
+    const keys = branchRelations(a,b);
+    const key = ['same','liuhe','sanhe','chong','xing','hai'].find(k =>
+      keys.includes(k) && (k !== 'xing' || '子卯'.includes(a))) || 'none';
+    const [label, score] = RELATIONS[key];
+    return {key, label, score};
+  }
+
+  const TAI_SUI = {
+    same:['值太岁','年支相同，传统称本命年，寓意回顾与更新。'],
+    chong:['冲太岁','两支相冲，常取变化、调整之意。'],
+    xing:['刑太岁','地支相刑，传统上提醒留意分寸与约束。'],
+    hai:['害太岁','两支相害，常借指误会与隐性的摩擦。'],
+    po:['破太岁','两支相破，常借指原有安排需要修整。']
+  };
+  function taiSuiStatus(birth, annual) {
+    const hits = branchRelations(birth, annual).filter(k => TAI_SUI[k]);
+    if (!hits.length) return {类型:['正常'], 说明:'未遇值、冲、刑、害、破。'};
+    return {
+      类型:hits.map(k => TAI_SUI[k][0]),
+      说明:hits.map(k => k === 'xing' && birth === annual ?
+        birth + annual + '自刑，传统上提醒避免自我苛责。' : TAI_SUI[k][1]).join('')
+    };
+  }
+
+  // 按交节时刻取出生年柱和各年立春后的年干支，不能用春节生肖代替。
+  const springYears = new Map();
+  function springYear(year) {
+    if (!springYears.has(year)) {
+      const term = Solar.fromYmd(year, 7, 1).getLunar().getJieQiTable()['立春'];
+      const gz = term.getLunar().getYearInGanZhiExact();
+      springYears.set(year, {年份:year, 立春:term.toYmdHms(), 干支:gz, 地支:gz[1]});
+    }
+    return springYears.get(year);
+  }
+
+  function taiSui(base, selected) {
+    const [y,m,d] = base.solar.split('-').map(Number);
+    if (!Number.isInteger(selected) || selected < y || selected > 2100) throw new Error('查询年份请选择出生年至 2100 年');
+    const birthTerm = springYear(y).立春;
+    const boundary = birthTerm.startsWith(Solar.fromYmd(y,m,d).toYmd());
+    const years = Array.from({length:6}, (_, i) => {
+      const start = springYear(selected + i);
+      const day = branchRelations(base.dayZhi, start.地支).map(k => {
+        if (k === 'xing' && base.dayZhi === start.地支) return '自刑';
+        return k === 'sanhe' ? '同属三合局' : RELATIONS[k][0];
+      });
+      return {...start, ...taiSuiStatus(base.yearZhi, start.地支), 日支关系:day};
+    });
+    return {口径:'按立春换太岁', 出生年柱:base.gz.year, 出生年支:base.yearZhi, 日支:base.dayZhi,
+      边界提示:boundary ? '出生当天 ' + birthTerm.slice(11) + ' 立春。' +
+        (base.hourKnown ? '按所选整点排盘' : '暂按中午 12 点排盘') + '，请核对交节前后。' : '',
+      起始年:selected, 六年:years};
   }
   // 五行生克：a 对 b（a生b / a克b / b克a / b生a / 比和）
   function wuxingRelation(a, b) {
@@ -48,7 +112,7 @@ var Engine = (function () {
     var solar = Solar.fromYmdHms(y, m, d, h, 0, 0, 0);
     var lunar = solar.getLunar();
     var ec = lunar.getEightChar();
-    var gz = { year: ec.getYear(), month: ec.getMonth(), day: ec.getDay(), time: ec.getTime() };
+    var gz = { year: lunar.getYearInGanZhiExact(), month: ec.getMonth(), day: ec.getDay(), time: ec.getTime() };
     var ny = { year: ec.getYearNaYin(), month: ec.getMonthNaYin(), day: ec.getDayNaYin(), time: ec.getTimeNaYin() };
     var dayGan = gz.day.charAt(0), dayZhi = gz.day.charAt(1);
     var yearZhi = gz.year.charAt(1);
@@ -221,7 +285,7 @@ var Engine = (function () {
     return {十神位置:gods, 十神计数:counts, 神煞位置:symbols, 日支关系:links};
   }
 
-  function fullChart(person) {
+  function fullChart(person, selected) {
     const { y, m, d, hour, gender } = person;
     const base = paipan(y, m, d, hour, gender);
     const ec = Solar.fromYmdHms(y, m, d, hour < 0 ? 12 : hour, 0, 0).getLunar().getEightChar();
@@ -250,7 +314,9 @@ var Engine = (function () {
           office < output ? '可从表达与创作入手，用具体作品展示能力。' : '可兼顾自主探索与团队协作，定期回顾目标。'),
       财运: '正偏财共 ' + wealth + ' 处。' + (wealth ? '可梳理收支来源，分开日常开销与长期储蓄。' : '财星未显不代表收入低，适合从记录实际现金流开始。')
     };
-    return { base, pillars, elements, insights, summary };
+    const chart = { base, pillars, elements, insights, summary };
+    if (selected !== undefined) chart.taiSui = taiSui(base, selected);
+    return chart;
   }
 
   function timeline(person, selected) {
@@ -301,11 +367,11 @@ var Engine = (function () {
         }
       });
     }
-    return { base, selected, start: yun.getStartSolar().toYmd(), forward: yun.isForward(), decades, years, months };
+    return { base, selected, taiSui:taiSui(base, selected), start: yun.getStartSolar().toYmd(), forward: yun.isForward(), decades, years, months };
   }
 
   return {
-    fullChart, timeline, stemLink, elementLink, relationshipFacts,
+    fullChart, timeline, branchRelations, taiSuiStatus, taiSui, stemLink, elementLink, relationshipFacts,
     paipan: paipan, matchScore: matchScore, singlePoints: singlePoints,
     zhiRelation: zhiRelation, wuxingRelation: wuxingRelation,
     GAN_WUXING: GAN_WUXING, ZHI_WUXING: ZHI_WUXING

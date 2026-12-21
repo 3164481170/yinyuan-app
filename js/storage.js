@@ -28,7 +28,8 @@ var Archive = (function () {
   function normalize(row) {
     const {type, label, saved, people, year, date} = row || {};
     const allowed = ['type','label','saved','people'];
-    if (type === 'luck') allowed.push('year');
+    const hasYear = type === 'luck' || (['single','full'].includes(type) && year !== undefined);
+    if (hasYear) allowed.push('year');
     if (type === 'ziwei') allowed.push('date');
     fields(row, allowed);
     requireValid(typeof type === 'string' && Object.hasOwn(types, type) &&
@@ -38,7 +39,7 @@ var Archive = (function () {
     const clean = {type, label:label.trim(), saved, people:people.map(person)};
     const first = clean.people[0];
     requireValid(type === 'match' ? !!first.geo === !!clean.people[1].geo : !first.geo);
-    if (type === 'luck') {
+    if (hasYear) {
       requireValid(Number.isInteger(year) && year >= first.y && year <= 2100);
       clean.year = year;
     }

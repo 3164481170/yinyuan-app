@@ -18,6 +18,7 @@
   ['m-a-hour', 'm-b-hour', 's-hour'].forEach(function (id) { fillHours($(id)); });
 
   const personal = {single: '查看姻缘', full: '展开八字全盘', luck: '查看大运流年', ziwei: '排紫微命盘'};
+  const yearViews = ['single', 'full', 'luck'];
   const now = new Date();
   const today = Solar.fromYmd(now.getFullYear(), now.getMonth() + 1, now.getDate()).toYmd();
   const lunar = Almanac.parse(today).getLunar();
@@ -38,7 +39,7 @@
       if (personal[current]) {
         $('personal-title').textContent = btn.textContent + ' · 出生信息';
         $('btn-single').textContent = personal[current];
-        $('year-box').hidden = current !== 'luck';
+        $('year-box').hidden = !yearViews.includes(current);
         $('date-box').hidden = current !== 'ziwei';
         for (const key in personal) $(key + '-result').hidden = key !== current;
       }
@@ -53,7 +54,7 @@
   let redraw;
   function refresh(module) {
     clearTimeout(redraw);
-    if (!['match', 'full', 'luck'].includes(module)) return;
+    if (module !== 'match' && !yearViews.includes(module)) return;
     redraw = setTimeout(() => {
       if (current === module) $(module === 'match' ? 'btn-match' : 'btn-single').click();
     }, 200);
@@ -61,9 +62,13 @@
   $('panel-match').oninput = () => { clear('match'); refresh('match'); };
   $('panel-single').oninput = event => {
     if (event.target.id === 'scope') return;
-    if (event.target.id === 'luck-year') clear('luck');
+    if (event.target.id === 'luck-year') yearViews.forEach(clear);
     else if (event.target.id === 'transit-date') clear('ziwei');
-    else Object.keys(personal).forEach(clear);
+    else {
+      Object.keys(personal).forEach(clear);
+      const birth = $('s-year').valueAsNumber;
+      if (event.target.id === 's-year' && birth <= 2100 && birth > $('luck-year').valueAsNumber) $('luck-year').value = birth;
+    }
     refresh(current);
   };
 
@@ -172,6 +177,27 @@
       rows.map(row => '<tr>' + row.map(v => '<td>' + v + '</td>').join('') + '</tr>').join('') +
       '</tbody></table></div>';
   }
+  function taiSuiCard(data) {
+    const years = data.六年;
+    const list = years.map(row => {
+      const normal = row.类型[0] === '正常';
+      return '<li' + (normal ? ' class="sui-normal"' : '') + '><div class="sui-date"><strong>' + row.年份 + '</strong><span>' + row.干支 + '年</span></div>' +
+        '<div><div class="sui-types' + (normal ? ' is-normal' : '') + '">' +
+        row.类型.map(t => '<span>' + t + '</span>').join('') + '</div>' +
+        (normal ? '' : '<p>' + row.说明 + '</p>') + '</div></li>';
+    }).join('');
+    const extra = years.map(row => '<div><b>' + row.年份 + ' · ' + row.地支 + '</b><span>' +
+      (row.日支关系.join('、') || '无特殊关系') + '</span><small>立春 ' + row.立春.slice(5) + '</small></div>').join('');
+    return card('犯太岁查询 · ' + data.起始年 + '–' + years[5].年份,
+      '<div class="sui-rule"><b>出生年柱 ' + data.出生年柱 + '</b>　' + data.口径 + '</div>' +
+      hint('每年从立春交节起算，立春前仍属上一年。请核对出生时间，勿直接按春节生肖判断。') +
+      (data.边界提示 ? '<div class="sui-boundary">' + data.边界提示 + '</div>' : '') +
+      '<ol class="sui-list">' + list + '</ol>' +
+      '<details class="sui-extra"><summary>进阶 · 日支（夫妻宫）' + data.日支 + '与各年地支</summary>' +
+      hint('这里单看日支，不计入上方的犯太岁类型或合冲分。立春时刻为北京时间。') + extra + '</details>' +
+      hint('“正常”表示未遇值、冲、刑、害、破。传统民俗仅供参考，叠加不代表风险增加。'));
+  }
+
   function failure(module, error) {
     clear(module);
     $(module + '-result').innerHTML = card('请检查输入', esc(error.message));
@@ -182,18 +208,19 @@
     try {
       const person = readPerson('s');
       const {y, m, d, hour, gender, name} = person;
+      const selected = $('luck-year').valueAsNumber;
       if (current === 'single') {
-        const chart = Engine.fullChart(person);
+        const chart = Engine.fullChart(person, selected);
         const p = chart.base;
         const z = Engine.ziweiSpouse(y, m, d, hour, gender);
         const pts = Engine.singlePoints(p);
         $('single-result').innerHTML = baziCard(p, name) +
-          card('姻缘要点', pts.map(v => kv(v.label, v.text)).join('')) + ziweiCard(z, name);
+          card('姻缘要点', pts.map(v => kv(v.label, v.text)).join('')) + ziweiCard(z, name) + taiSuiCard(chart.taiSui);
         attachReport('single', {...chart, spouse: z.spouse});
       } else if (current === 'full') {
-        renderFull(name, Engine.fullChart(person));
+        renderFull(name, Engine.fullChart(person, selected));
       } else if (current === 'luck') {
-        renderLuck(person, Number($('luck-year').value));
+        renderLuck(person, selected);
       } else if (current === 'ziwei') {
         const date = $('transit-date').value;
         if (Almanac.parse(date).toYmd() < Solar.fromYmd(y, m, d).toYmd()) throw new Error('运限日期不能早于生日');
@@ -214,7 +241,7 @@
         hint('神煞按年支、日支查桃花、驿马、华盖、将星。红鸾在' + base.hongluan + '，天喜在' + base.tianxi + '。')) +
       card('五行分布', plot('四柱五行明字数量柱状图') + '<div class="counts">' + counts + '</div>' + hint((base.hourKnown ? '统计四柱八个明字。' : '时辰未知，只统计年、月、日三柱六个明字。') + '未按月令、藏干加权，数量不能直接判断旺衰或喜忌。')) +
       card('个人解读', Object.entries(insights).map(([k, v]) => kv(k, v)).join('') +
-        hint('事业与财运统计天干及藏干中的十神出现次数，仅供自我观察。'));
+        hint('事业与财运统计天干及藏干中的十神出现次数，仅供自我观察。')) + taiSuiCard(data.taiSui);
     Charts.mount('full', data);
     attachReport('full', data);
   }
@@ -232,8 +259,9 @@
         '<div class="periods">' + decades.map(v => '<div class="' + (v.selected ? 'selected' : '') +
           '">' + v.start + ' – ' + v.end + '<strong>' + v.gz + '</strong></div>').join('') + '</div>' +
         hint('按公历年份列示大运区间，交运年内并非全年都在新运。')) +
+      taiSuiCard(data.taiSui) +
       card('流年与大运 · 合冲趋势', plot('以日支为参照的流年和大运合冲合计折线图') +
-        hint('红点为所选年。流年支和大运支分别与日支比较，六合或同属三合局各 +1，冲、刑、害各 −1，其他及起运前的大运项为 0。合计只描述合冲关系，不代表吉凶概率。')) +
+        hint('红点为所选年。流年支和大运支分别与日支比较，六合或同属三合局各 +1，六冲、子卯刑、六害各 −1，其他及起运前的大运项为 0。合计只描述合冲关系，不代表吉凶概率。')) +
       card('近年流年 · 点击切换', '<div class="years">' + buttons + '</div>' +
         hint('红鸾、天喜与桃花可作社交提醒。遇合可多安排共同活动，遇冲、刑、害可提前沟通彼此预期。')) +
       card(selected + ' 年 · 十二流月', '<div class="months">' + months.map(v =>
@@ -242,6 +270,8 @@
     for (const btn of out.querySelectorAll('[data-year]')) {
       btn.onclick = () => {
         $('luck-year').value = btn.dataset.year;
+        clear('single');
+        clear('full');
         $('btn-single').click();
         out.querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
       };
@@ -420,7 +450,7 @@
         people[1].geo = readGeo('m-b');
       }
       const row = {type, people};
-      if (type === 'luck') row.year = $('luck-year').valueAsNumber;
+      if (yearViews.includes(type)) row.year = $('luck-year').valueAsNumber;
       if (type === 'ziwei') row.date = $('transit-date').value;
       $('record-label').value = (people.map(p => p.name).join(' × ') + ' · ' + Archive.types[type]).slice(0,60);
       $('save-status').textContent = '';
@@ -478,7 +508,7 @@
         title.textContent = row.label;
         const info = document.createElement('div');
         info.className = 'hint';
-        info.textContent = Archive.types[row.type] + ' · ' + row.people.map(p => [p.y,p.m,p.d].join('-')).join(' / ') +
+        info.textContent = Archive.types[row.type] + (row.year ? ' · ' + row.year + ' 年' : '') + ' · ' + row.people.map(p => [p.y,p.m,p.d].join('-')).join(' / ') +
           ' · 保存于 ' + new Date(row.saved).toLocaleDateString();
         desc.append(title,info);
         const remove = action('删除', () => {
@@ -561,7 +591,25 @@
       }
       check('legacy', sc.total === 57 && sc.items.length >= 4 && zw.spouse.major[0] === '天相(得)' && Engine.singlePoints(pA).length === 4);
       const person = {y: 1995, m: 8, d: 15, hour: 14, gender: '女'};
-      const full = Engine.fullChart(person);
+      const statusOf = (a,b) => Engine.taiSuiStatus(a,b).类型.join('、');
+      check('taiSui', statusOf('子','子') === '值太岁' && statusOf('子','午') === '冲太岁' &&
+        statusOf('卯','子') === '刑太岁' && statusOf('寅','巳') === '刑太岁、害太岁' &&
+        statusOf('申','寅') === '冲太岁、刑太岁' && statusOf('丑','戌') === '刑太岁' &&
+        statusOf('未','戌') === '刑太岁、破太岁' && statusOf('巳','申') === '刑太岁、破太岁' &&
+        statusOf('子','酉') === '破太岁' && statusOf('未','子') === '害太岁' &&
+        statusOf('子','丑') === '正常' && [...'辰午酉亥'].every(z => statusOf(z,z) === '值太岁、刑太岁'));
+      const before = Engine.paipan(2024,2,4,16,'女'), after = Engine.paipan(2024,2,4,17,'女');
+      const boundary = Engine.taiSui(after,2024);
+      check('taiSui_boundary', before.gz.year === '癸卯' && after.gz.year === '甲辰' &&
+        Engine.paipan(2024,2,3,12,'女').yearZhi === '卯' && Engine.paipan(2024,2,5,12,'女').yearZhi === '辰' &&
+        boundary.边界提示.includes('16:26:53') && boundary.六年.length === 6 && boundary.六年[5].年份 === 2029 &&
+        boundary.六年[0].类型.join() === '值太岁,刑太岁' && boundary.六年[0].日支关系.includes('六冲') &&
+        Engine.taiSui(before,2024).六年[0].类型.join() === '害太岁' &&
+        Engine.taiSui(after,2100).六年[5].年份 === 2105);
+      check('taiSui_legacy', Engine.zhiRelation('巳','申').key === 'liuhe' &&
+        Engine.zhiRelation('寅','巳').key === 'hai' && Engine.zhiRelation('子','酉').score === 0 &&
+        Engine.branchRelations('巳','申').join() === 'xing,po,liuhe');
+      const full = Engine.fullChart(person, 2025);
       const [year, month, day, time] = full.pillars;
       check('pillars', year.god === '正官' && month.hidden[0] === '庚·食神' &&
         day.phase === '长生' && day.void === '申酉' && time.stars.includes('华盖') &&
@@ -588,7 +636,7 @@
       try { Almanac.parse('2025-02-29'); } catch (_) { invalid = true; }
       check('leap', invalid && Almanac.parse('2024-02-29').next(1).toYmd() === '2024-03-01');
       const timeCast = Divination.byTime(2024,2,10,0);
-      const noHour = Engine.fullChart({...person, hour:-1});
+      const noHour = Engine.fullChart({...person, hour:-1}, 2025);
       const cases = {
         match: ['感情合婚', {甲方:{...pA, 紫微夫妻宫:zw.spouse}, 乙方:{...pB, 紫微夫妻宫:zw.spouse},
           算法得分:{总分:sc.total, 评级:sc.grade, 明细:sc.items}}],
@@ -602,8 +650,14 @@
         const [system, input] = AI.messages(key, data);
         payloads[key] = JSON.parse(input.content.split('\n')[1]);
         return system.content.includes(mode) && system.content.includes('禁止编造') &&
-          !/hourKnown|trend|JSON|true|false|undefined|null|"[a-zA-Z]+":/.test(system.content + input.content);
+          !/hourKnown|trend|JSON|true|false|undefined|null|"(?!taiSui")[a-zA-Z]+":/.test(system.content + input.content);
       }));
+      check('taiSui_ai', yearViews.every(key => {
+        const ts = payloads[key].taiSui;
+        return ts.出生年支 === '亥' && ts.六年.length === 6 && ts.六年[0].干支 === '乙巳' &&
+          ts.六年[0].类型.join() === '冲太岁' && ts.六年[0].日支关系.join() === '相刑,相害' &&
+          AI.messages(key,cases[key][1])[0].content.includes('严禁自行推算');
+      }) && !payloads.match.taiSui && AI.readerText('taiSui 字段。2025 值太岁。日柱戊寅。',true,true) === '日柱戊寅。');
       check('reader_context', payloads.full.本人.出生时辰.includes('未知') && payloads.full.四柱详表.length === 3 &&
         !/流年|合冲分|大运|四化|评分/.test(JSON.stringify(AI.messages('full', noHour))) &&
         payloads.match.合婚评分.总分 === sc.total && payloads.luck.流年[3].与日支的合冲分.合计 === cycle.years[3].trend.total &&
@@ -655,7 +709,7 @@
       let rejected = false;
       try { Archive.decode(JSON.stringify({version:1,records:[{...sample, key:'example'}]})); }
       catch (_) { rejected = true; }
-      check('archive', rejected && records[0].people[0].y === 1995 && Archive.merge(records,[sample]).length === 1);
+      check('archive', rejected && Archive.decode(Archive.encode([{...sample, year:2027}]))[0].year === 2027 && records[0].people[0].y === 1995 && Archive.merge(records,[sample]).length === 1);
       const report = document.createElement('div');
       const markdown = '# 解读\n\n- **重点**\n\n|五行|明字|\n|---|---|\n|木|3|\n\n' +
         '[外链](https://example.invalid) ![图](x) <img src=x onerror="alert(1)">';

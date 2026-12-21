@@ -94,4 +94,22 @@ for (const invalid of [{version:2,records:[]}, {version:1,records:[record,{...re
 }
 assert.ok(gua.conflicts(gua.byNumbers(1,1,1),'本卦：**坤卦**'));
 console.log('MARK archive=PASS');
+// 精确到库返回的交节秒，区分按日换年与按时刻换年。
+vm.runInContext(fs.readFileSync(__dirname + '/js/bazi.js','utf8'), sandbox);
+const engine = sandbox.Engine;
+const instant = second => sandbox.Solar.fromYmdHms(2024,2,4,16,26,second).getLunar().getYearInGanZhiExact();
+assert.equal(instant(52), '癸卯');
+assert.equal(instant(53), '甲辰');
+const branches = Array.from('子丑寅卯辰巳午未申酉戌亥');
+const totals = {};
+for (const a of branches) for (const b of branches) {
+  const status = engine.taiSuiStatus(a,b);
+  assert.deepEqual(status, engine.taiSuiStatus(b,a));
+  assert.equal(status.类型.length, new Set(status.类型).size);
+  for (const k of status.类型) totals[k] = (totals[k] || 0) + 1;
+}
+assert.deepEqual(totals, {值太岁:12, 冲太岁:12, 刑太岁:18, 害太岁:12, 破太岁:12, 正常:92});
+const edge = engine.taiSui(engine.paipan(2024,2,4,17,'女'),2100);
+assert.equal(edge.六年[5].干支, '乙丑');
+console.log('MARK taiSui=PASS (144 branch pairs, Li Chun, 2105)');
 console.log('MARK probe=PASS');

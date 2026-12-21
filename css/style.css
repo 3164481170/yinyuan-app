@@ -271,3 +271,21 @@ dialog .archive-actions { justify-content: flex-end; }
   .archive-actions .btn, .archive-item .btn, .export-tools .btn { padding: 7px 10px; letter-spacing: 0; }
   .archive-item { gap: 6px; }
 }
+
+/* 犯太岁查询 */
+.sui-rule { font-size: 14px; color: var(--accent); }
+.sui-boundary { margin-top: 8px; font-size: 13px; color: var(--mid); }
+.sui-list { margin: 14px 0; list-style: none; }
+.sui-list li { display: flex; align-items: flex-start; gap: 14px; border-bottom: 1px solid var(--line); padding: 11px 8px; }
+.sui-list li:first-child { background: var(--accent-soft); border-radius: 8px; border-color: transparent; }
+.sui-date { min-width: 56px; text-align: center; color: var(--accent); line-height: 1.55; }
+.sui-date strong { font: bold 19px/1.4 var(--serif); display: block; }
+.sui-date span, .sui-list p, .sui-extra div { font-size: 13px; }
+.sui-types span { color: var(--accent); font-size: 14px; font-weight: bold; }
+.sui-types span + span { border-left: 1px solid var(--gold); margin-left: 10px; padding-left: 10px; }
+.sui-list li.sui-normal { align-items: center; padding-block: 6px; }
+.sui-normal .sui-date { display: flex; align-items: baseline; gap: 8px; margin-right: auto; }
+.sui-types.is-normal span, .sui-extra small { color: var(--ink-soft); font-weight: normal; }
+.sui-extra div { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 6px 0; }
+.sui-extra small { font-size: 12px; margin-left: auto; }
+.sui-report { color: var(--accent); margin-top: 8px; }
